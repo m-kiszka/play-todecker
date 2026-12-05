@@ -70,10 +70,13 @@ class Plugin:
         decky.logger.info("PlayTodecker uninstalled; engine removed")
 
     async def _stop_all(self):
-        if getattr(self, "host", None) is not None:
-            await self.host.stop()
-        if getattr(self, "tailscale", None) is not None:
-            await self.tailscale.stop()
+        # In parallel: Decky may not wait long for _unload.
+        steps = [
+            obj.stop()
+            for obj in (getattr(self, "tailscale", None), getattr(self, "host", None))
+            if obj is not None
+        ]
+        await asyncio.gather(*steps, return_exceptions=True)
 
     async def _start_all(self):
         status = await self.host.start()

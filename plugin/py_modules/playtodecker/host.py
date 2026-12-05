@@ -17,7 +17,7 @@ from .composite import CompositeForcer
 from .engine import EngineInstaller
 from .guest_status import GuestLogWatcher
 from .sunshine_api import SunshineApi
-from .system import Launcher, ProcessHandle, Runner, clean_env
+from .system import Launcher, ProcessHandle, Runner, clean_env, kill_strays
 
 IDLE = "idle"
 INSTALLING = "installing"
@@ -90,7 +90,9 @@ class HostController:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
         api_factory: Callable[[creds_mod.Credentials], SunshineApi] = SunshineApi,
+        kill_strays_fn: Callable[[str], Awaitable[int]] = kill_strays,
     ) -> None:
+        self._kill_strays = kill_strays_fn
         self._installer = installer
         self._runner = runner
         self._launcher = launcher
@@ -236,6 +238,10 @@ class HostController:
     # ------------------------------------------------------------------ internals
 
     async def _start_locked(self) -> None:
+        # Our own Sunshine may have survived a plugin restart (Decky can kill us before _unload ends).
+        strays = await self._kill_strays(self._paths.conf_file)
+        if strays:
+            log.warning("Stopped %d leftover Sunshine process(es)", strays)
         if self._is_port_in_use():
             raise RuntimeError(
                 "Another Sunshine is already running (for example the Decky Sunshine plugin). Stop it first."

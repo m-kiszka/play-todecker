@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Sequence
 
 from .engine import ProgressCallback, default_download
-from .system import Launcher, ProcessHandle, Runner, clean_env
+from .system import Launcher, ProcessHandle, Runner, clean_env, kill_strays
 
 log = logging.getLogger("playtodecker")
 
@@ -258,8 +258,10 @@ class TailscaleManager:
         is_socket_alive: Callable[[str], bool] = socket_alive,
         sleep: Callable[[float], "asyncio.Future"] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
+        kill_strays_fn: Callable[[str], "asyncio.Future"] = kill_strays,
     ) -> None:
         self._installer = installer
+        self._kill_strays = kill_strays_fn
         self._runner = runner
         self._launcher = launcher
         self._paths = paths
@@ -383,6 +385,11 @@ class TailscaleManager:
             try:
                 os.makedirs(self._paths.state_dir, exist_ok=True)
                 os.makedirs(self._paths.run_dir, exist_ok=True)
+                # A tailscaled we started before a plugin restart would hold our socket, and the
+                # --cleanup below would strip its address: stop it first.
+                strays = await self._kill_strays(f"--socket={self._paths.socket}")
+                if strays:
+                    log.warning("Stopped %d leftover tailscaled process(es)", strays)
                 await self._runner.run([self._installer.daemon, "--cleanup"], env=clean_env(), timeout=30)
                 self._daemon = await self._launcher.spawn(
                     [
@@ -394,12 +401,19 @@ class TailscaleManager:
                     clean_env(),
                     self._paths.daemon_log,
                 )
-                for _ in range(50):  # up to ~10 s for the socket to appear
-                    if self._is_socket_alive(self._paths.socket):
-                        break
-                    await self._sleep(0.2)
-                else:
-                    raise TailscaleError("tailscaled did not start (see tailscaled.log).")
+                exited = asyncio.ensure_future(self._daemon.wait())
+                try:
+                    for _ in range(50):  # up to ~10 s for the socket to appear
+                        await asyncio.sleep(0)
+                        if exited.done():
+                            raise TailscaleError(f"tailscaled exited with code {exited.result()} (see tailscaled.log).")
+                        if self._is_socket_alive(self._paths.socket):
+                            break
+                        await self._sleep(0.2)
+                    else:
+                        raise TailscaleError("tailscaled did not start (see tailscaled.log).")
+                finally:
+                    exited.cancel()
                 log.info("Managed tailscaled started (pid %s)", self._daemon.pid)
             except Exception as exc:
                 log.exception("Starting Tailscale failed")

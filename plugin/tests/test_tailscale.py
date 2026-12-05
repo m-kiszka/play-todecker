@@ -160,6 +160,12 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
 
         launcher.spawn = spawn
         self.now = 0.0
+        self.strays = []
+
+        async def fake_kill_strays(marker):
+            self.strays.append(marker)
+            return 0
+
         return TailscaleManager(
             FakeTsInstaller(installed),
             self.runner,
@@ -169,6 +175,7 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
             is_socket_alive=lambda p: p in alive,
             sleep=no_sleep,
             clock=lambda: self.now,
+            kill_strays_fn=fake_kill_strays,
         )
 
     async def test_system_mode_reads_status_and_never_starts_a_daemon(self):
@@ -199,6 +206,28 @@ class ManagerTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(proc.stopped)
         self.assertTrue(self.runner.commands()[-1].endswith("tailscaled --cleanup"))
         self.now += 10
+        self.assertFalse((await ts.status())["running"])
+
+    async def test_managed_start_stops_leftover_daemon_before_cleanup(self):
+        ts = self.make()
+        await ts.start()
+        self.assertEqual(self.strays, [f"--socket={self.paths.socket}"])
+
+    async def test_daemon_that_exits_right_away_is_an_error(self):
+        ts = self.make()
+        launcher = self.launcher
+        original = launcher.spawn
+
+        async def spawn_and_die(argv, env, log_path):
+            proc = await original(argv, env, log_path)
+            if argv[0].endswith("tailscaled"):
+                self.alive.discard(self.paths.socket)
+                proc.crash(1)  # e.g. "address already in use"
+            return proc
+
+        launcher.spawn = spawn_and_die
+        await ts.start()
+        self.assertIn("exited with code 1", ts.error)
         self.assertFalse((await ts.status())["running"])
 
     async def test_managed_without_binaries_does_nothing(self):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
+import time
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Protocol, Sequence
 
@@ -155,3 +156,49 @@ class SubprocessLauncher:
             log_file.close()
             raise
         return _AsyncioProcessHandle(proc, log_file)
+
+
+def find_pids(marker: str, proc_root: str = "/proc") -> List[int]:
+    """PIDs whose command line contains `marker` (used to find processes we left behind)."""
+    pids: List[int] = []
+    try:
+        entries = os.listdir(proc_root)
+    except OSError:
+        return pids
+    me = os.getpid()
+    for name in entries:
+        if not name.isdigit() or int(name) == me:
+            continue
+        try:
+            with open(os.path.join(proc_root, name, "cmdline"), "rb") as fh:
+                cmdline = fh.read().replace(b"\0", b" ").decode("utf-8", "replace")
+        except OSError:
+            continue
+        if marker in cmdline:
+            pids.append(int(name))
+    return pids
+
+
+async def kill_strays(marker: str, grace_seconds: float = 3.0, proc_root: str = "/proc") -> int:
+    """Terminate processes matching `marker` that survived a plugin restart. Returns how many were found.
+
+    Decky may kill the plugin before `_unload` finishes; children started in their own session
+    (Sunshine, tailscaled) then keep running and block the next start.
+    """
+    pids = find_pids(marker, proc_root)
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+    deadline = time.monotonic() + grace_seconds
+    alive = list(pids)
+    while alive and time.monotonic() < deadline:
+        await asyncio.sleep(0.1)
+        alive = [pid for pid in alive if os.path.exists(os.path.join(proc_root, str(pid)))]
+    for pid in alive:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    return len(pids)

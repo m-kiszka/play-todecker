@@ -310,6 +310,19 @@ class HostControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await host.clients())["clients"][0]["name"], "Laptop")
         self.assertEqual(calls, ["cancel", ("unpair", "u1")])
 
+    async def test_start_stops_leftover_sunshine_first(self):
+        host = self.make()
+        markers = []
+
+        async def fake_kill(marker):
+            markers.append(marker)
+            return 1
+
+        host._kill_strays = fake_kill
+        status = await host.start()
+        self.assertEqual(status["state"], host_mod.RUNNING)
+        self.assertEqual(markers, [self.paths.conf_file])
+
     async def test_stop_after_error_returns_to_idle(self):
         self.port_busy = True
         host = self.make()
