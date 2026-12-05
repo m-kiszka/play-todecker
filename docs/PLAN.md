@@ -39,7 +39,7 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    management and the start/stop state machine.
 2. **Pairing and guest status.** PIN entry in QAM via the Sunshine API (DONE, pulled into stage 1:
    Sunshine 2026.9 needs `pairing_id` from `GET /api/pin`), separate engine download button and
-   custom login (DONE). Remaining: recovery from a stuck pairing
+   custom login (DONE). Then DONE on the Deck 2026-12-05: recovery from a stuck pairing
    session (409), paired clients list + unpair, live status from the Sunshine log. Tests: API client, log parser.
 3. **Tailscale on the Deck.** Detect or ship, QR login in QAM, `100.x` address, direct vs DERP indicator.
    Tests: `tailscale status --json` parsing.
