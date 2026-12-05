@@ -1,8 +1,9 @@
-import { ButtonItem, Field, PanelSection, PanelSectionRow, TextField, staticClasses } from "@decky/ui";
+import { ButtonItem, Field, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
 import { definePlugin } from "@decky/api";
 import { useCallback, useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
 
+import { askForm } from "./FormModal";
 import {
   ActionResult,
   Credentials,
@@ -36,7 +37,8 @@ function useHostStatus(): [HostStatus | null, (s: HostStatus) => void] {
     const poll = async () => {
       try {
         const s = await getStatus();
-        if (alive) setStatus(s);
+        // Skip identical updates so the panel does not re-render every second.
+        if (alive) setStatus((prev) => (JSON.stringify(prev) === JSON.stringify(s) ? prev : s));
       } catch {
         // Backend not ready yet; try again on the next tick.
       }
@@ -62,49 +64,41 @@ function ResultRow({ result }: { result: ActionResult | null }) {
 }
 
 function PairingSection() {
-  const [pin, setPin] = useState("");
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
 
   const pair = useCallback(async () => {
+    const values = await askForm({
+      title: "Pair a guest",
+      description: "Type the 4-digit PIN that Moonlight shows on the guest's PC.",
+      okText: "Pair",
+      fields: [
+        { key: "pin", label: "PIN from Moonlight", filter: (v) => v.replace(/\D/g, "").slice(0, 4) },
+        { key: "name", label: "Guest name (optional)", filter: (v) => v.slice(0, 32) },
+      ],
+      isValid: (v) => v.pin.length === 4,
+    });
+    if (!values) return;
     setBusy(true);
     setResult(null);
     try {
-      const r = await pairGuest(pin.trim(), name.trim() || "Guest");
-      setResult(r);
-      if (r.ok) setPin("");
+      setResult(await pairGuest(values.pin, values.name.trim() || "Guest"));
     } finally {
       setBusy(false);
     }
-  }, [pin, name]);
+  }, []);
 
   return (
     <PanelSection title="Pair a guest">
       <PanelSectionRow>
         <Field
           label="How"
-          description="In Moonlight on the guest's PC, add this Deck and open it. Type the 4-digit PIN Moonlight shows here."
+          description="In Moonlight on the guest's PC, add this Deck and open it. Then press Enter PIN here."
         />
       </PanelSectionRow>
       <PanelSectionRow>
-        <TextField
-          label="PIN from Moonlight"
-          value={pin}
-          mustBeNumeric
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <TextField
-          label="Guest name (optional)"
-          value={name}
-          onChange={(e) => setName(e.target.value.slice(0, 32))}
-        />
-      </PanelSectionRow>
-      <PanelSectionRow>
-        <ButtonItem layout="below" disabled={busy || pin.trim().length !== 4} onClick={pair}>
-          {busy ? "Pairing…" : "Pair"}
+        <ButtonItem layout="below" disabled={busy} onClick={pair}>
+          {busy ? "Pairing…" : "Enter PIN"}
         </ButtonItem>
       </PanelSectionRow>
       <ResultRow result={result} />
@@ -114,9 +108,6 @@ function PairingSection() {
 
 function LoginSection({ webUiUrl }: { webUiUrl: string }) {
   const [creds, setCreds] = useState<Credentials | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
 
@@ -124,28 +115,28 @@ function LoginSection({ webUiUrl }: { webUiUrl: string }) {
     setCreds(creds ? null : await getCredentials());
   }, [creds]);
 
-  const startEditing = useCallback(async () => {
+  const change = useCallback(async () => {
     const current = await getCredentials();
-    setUsername(current.username || "deck");
-    setPassword("");
-    setResult(null);
-    setEditing(true);
-  }, []);
-
-  const save = useCallback(async () => {
+    const values = await askForm({
+      title: "Sunshine login",
+      description: "User: letters, digits, '.', '_' or '-'. Password: 4+ characters, no spaces.",
+      okText: "Save",
+      fields: [
+        { key: "username", label: "User", initial: current.username || "deck" },
+        { key: "password", label: "Password", password: true },
+      ],
+      isValid: (v) => v.username.trim().length > 0 && v.password.length >= 4,
+    });
+    if (!values) return;
     setBusy(true);
     try {
-      const r = await setCredentials(username.trim(), password);
+      const r = await setCredentials(values.username.trim(), values.password);
       setResult(r);
-      if (r.ok) {
-        setEditing(false);
-        setPassword("");
-        if (creds) setCreds(await getCredentials());
-      }
+      if (r.ok && creds) setCreds(await getCredentials());
     } finally {
       setBusy(false);
     }
-  }, [username, password, creds]);
+  }, [creds]);
 
   return (
     <PanelSection title="Sunshine login">
@@ -168,42 +159,19 @@ function LoginSection({ webUiUrl }: { webUiUrl: string }) {
         <PanelSectionRow>
           <Field
             label="Login"
-            description={creds.username ? `User: ${creds.username}, password: ${creds.password}` : "Not created yet (made on first start)."}
+            description={
+              creds.username
+                ? `User: ${creds.username}, password: ${creds.password}`
+                : "Not created yet (made on first start)."
+            }
           />
         </PanelSectionRow>
       )}
-      {!editing && (
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={startEditing}>
-            Change login
-          </ButtonItem>
-        </PanelSectionRow>
-      )}
-      {editing && (
-        <>
-          <PanelSectionRow>
-            <TextField label="User" value={username} onChange={(e) => setUsername(e.target.value)} />
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <TextField
-              label="Password (4+ characters)"
-              value={password}
-              bIsPassword
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={save}>
-              {busy ? "Saving…" : "Save login"}
-            </ButtonItem>
-          </PanelSectionRow>
-          <PanelSectionRow>
-            <ButtonItem layout="below" disabled={busy} onClick={() => setEditing(false)}>
-              Cancel
-            </ButtonItem>
-          </PanelSectionRow>
-        </>
-      )}
+      <PanelSectionRow>
+        <ButtonItem layout="below" disabled={busy} onClick={change}>
+          {busy ? "Saving…" : "Change login"}
+        </ButtonItem>
+      </PanelSectionRow>
       <ResultRow result={result} />
     </PanelSection>
   );
