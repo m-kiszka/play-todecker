@@ -31,7 +31,8 @@ def _local_tls_context() -> ssl.SSLContext:
 def urllib_transport(method: str, url: str, headers: dict, body: Optional[bytes]) -> Tuple[int, str]:
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=10, context=_local_tls_context()) as response:
+        # POST /api/pin stays open while Moonlight finishes the handshake, so allow plenty of time.
+        with urllib.request.urlopen(request, timeout=45, context=_local_tls_context()) as response:
             return response.status, response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read().decode("utf-8", "replace")
@@ -42,38 +43,63 @@ def validate_pin(pin: str) -> Optional[str]:
 
 
 class SunshineApi:
+    """Talks to Sunshine >= 2026.9 (pairing requests are listed and answered by `pairing_id`)."""
+
     def __init__(self, creds: Credentials, transport: Transport = urllib_transport) -> None:
         self._creds = creds
         self._transport = transport
 
     def _headers(self) -> dict:
+        # No Origin/Referer on purpose: Sunshine lets non-browser clients through without a CSRF token.
         token = base64.b64encode(f"{self._creds.username}:{self._creds.password}".encode()).decode()
-        return {
-            "Authorization": f"Basic {token}",
-            "Content-Type": "application/json",
-            # localhost origins are allowed by Sunshine's CSRF protection by default.
-            "Origin": BASE_URL,
-            "Referer": BASE_URL + "/",
-        }
+        return {"Authorization": f"Basic {token}", "Content-Type": "application/json"}
+
+    def _call(self, method: str, body: Optional[dict] = None) -> Tuple[int, dict]:
+        data = json.dumps(body).encode() if body is not None else None
+        status, text = self._transport(method, f"{BASE_URL}/api/pin", self._headers(), data)
+        try:
+            parsed = json.loads(text)
+        except ValueError:
+            parsed = {}
+        return status, parsed if isinstance(parsed, dict) else {}
+
+    @staticmethod
+    def _http_problem(status: int, data: dict) -> str:
+        if status == 401:
+            return "Sunshine rejected the plugin's login. Set the login again in the plugin."
+        detail = data.get("error")
+        return f"Sunshine answered HTTP {status}" + (f": {detail}" if detail else ".")
+
+    def pending_pairings(self) -> Tuple[Optional[list], str]:
+        """Pairing requests waiting for a PIN, oldest first. Returns (list or None, error message)."""
+        try:
+            status, data = self._call("GET")
+        except OSError as exc:
+            return None, f"Sunshine is not reachable: {exc}"
+        if status != 200:
+            return None, self._http_problem(status, data)
+        pairings = data.get("pairings")
+        return (pairings if isinstance(pairings, list) else []), ""
 
     def pair(self, pin: str, device_name: str) -> Tuple[bool, str]:
         """Submit the PIN Moonlight shows. Returns (ok, message for the user)."""
         error = validate_pin(pin)
         if error:
             return False, error
-        body = json.dumps({"pin": pin, "name": (device_name or "Guest").strip()[:32] or "Guest"}).encode()
+        pairings, problem = self.pending_pairings()
+        if pairings is None:
+            return False, problem
+        ids = [p.get("id") for p in pairings if isinstance(p, dict) and p.get("id")]
+        if not ids:
+            return False, "No guest is waiting. In Moonlight, open this Deck so it shows a PIN, then try again."
+        name = (device_name or "").strip()[:32] or "Guest"
         try:
-            status, text = self._transport("POST", f"{BASE_URL}/api/pin", self._headers(), body)
+            # The newest request is last (Sunshine sorts by expiry).
+            status, data = self._call("POST", {"pairing_id": ids[-1], "pin": pin, "name": name})
         except OSError as exc:
             return False, f"Sunshine is not reachable: {exc}"
-        if status == 401:
-            return False, "Sunshine rejected the plugin's login. Set the login again in the plugin."
         if status != 200:
-            return False, f"Sunshine answered HTTP {status}."
-        try:
-            ok = json.loads(text).get("status") in (True, "true")
-        except (ValueError, AttributeError):
-            ok = False
-        if ok:
+            return False, self._http_problem(status, data)
+        if data.get("status") in (True, "true"):
             return True, "Paired. The guest can now start the stream."
         return False, "Pairing failed: check the PIN and that Moonlight is still showing it."

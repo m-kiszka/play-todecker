@@ -6,54 +6,76 @@ import conftest  # noqa: F401
 from playtodecker.credentials import Credentials
 from playtodecker.sunshine_api import SunshineApi, validate_pin
 
+ID_OLD = "0" * 32
+ID_NEW = "abcdef0123456789abcdef0123456789"
+PENDING = json.dumps({"pairings": [{"id": ID_OLD, "name": "", "address": "a"}, {"id": ID_NEW, "name": "", "address": "b"}]})
+
 
 class FakeTransport:
-    def __init__(self, status=200, body='{"status": true}', error=None):
-        self.status, self.body, self.error = status, body, error
+    """Answers GET /api/pin and POST /api/pin with canned responses."""
+
+    def __init__(self, get=(200, PENDING), post=(200, '{"status": true}'), error=None):
+        self.responses = {"GET": get, "POST": post}
+        self.error = error
         self.requests = []
 
     def __call__(self, method, url, headers, body):
         self.requests.append({"method": method, "url": url, "headers": headers, "body": body})
         if self.error:
             raise self.error
-        return self.status, self.body
+        return self.responses[method]
+
+    def posts(self):
+        return [json.loads(r["body"]) for r in self.requests if r["method"] == "POST"]
 
 
 CREDS = Credentials("deck", "12345678")
 
 
 class SunshineApiTest(unittest.TestCase):
-    def test_pair_posts_pin_with_basic_auth_and_local_origin(self):
+    def test_pair_answers_newest_pending_request_with_basic_auth_and_no_origin(self):
         transport = FakeTransport()
         ok, _ = SunshineApi(CREDS, transport).pair("1234", "Laptop")
         self.assertTrue(ok)
-        req = transport.requests[0]
-        self.assertEqual(req["method"], "POST")
-        self.assertEqual(req["url"], "https://localhost:47990/api/pin")
-        self.assertEqual(json.loads(req["body"]), {"pin": "1234", "name": "Laptop"})
-        token = base64.b64decode(req["headers"]["Authorization"].split()[1]).decode()
+        self.assertEqual([r["method"] for r in transport.requests], ["GET", "POST"])
+        self.assertTrue(all(r["url"] == "https://localhost:47990/api/pin" for r in transport.requests))
+        self.assertEqual(transport.posts(), [{"pairing_id": ID_NEW, "pin": "1234", "name": "Laptop"}])
+        headers = transport.requests[1]["headers"]
+        token = base64.b64decode(headers["Authorization"].split()[1]).decode()
         self.assertEqual(token, "deck:12345678")
-        self.assertEqual(req["headers"]["Origin"], "https://localhost:47990")
+        # Sunshine skips the CSRF token check only for requests without Origin/Referer.
+        self.assertNotIn("Origin", headers)
+        self.assertNotIn("Referer", headers)
 
     def test_status_string_true_is_success_and_empty_name_becomes_guest(self):
-        transport = FakeTransport(body='{"status": "true"}')
+        transport = FakeTransport(post=(200, '{"status": "true"}'))
         ok, _ = SunshineApi(CREDS, transport).pair("0000", "  ")
         self.assertTrue(ok)
-        self.assertEqual(json.loads(transport.requests[0]["body"])["name"], "Guest")
+        self.assertEqual(transport.posts()[0]["name"], "Guest")
+
+    def test_no_pending_request(self):
+        transport = FakeTransport(get=(200, '{"pairings": []}'))
+        ok, message = SunshineApi(CREDS, transport).pair("1234", "x")
+        self.assertFalse(ok)
+        self.assertIn("No guest is waiting", message)
+        self.assertEqual(transport.posts(), [])
 
     def test_rejected_pin(self):
-        ok, message = SunshineApi(CREDS, FakeTransport(body='{"status": false}')).pair("1234", "x")
+        ok, message = SunshineApi(CREDS, FakeTransport(post=(200, '{"status": false}'))).pair("1234", "x")
         self.assertFalse(ok)
         self.assertIn("PIN", message)
 
     def test_wrong_login(self):
-        ok, message = SunshineApi(CREDS, FakeTransport(status=401, body="")).pair("1234", "x")
+        ok, message = SunshineApi(CREDS, FakeTransport(get=(401, '{"error":"Unauthorized"}'))).pair("1234", "x")
         self.assertFalse(ok)
         self.assertIn("login", message)
 
-    def test_other_http_error_and_garbage_body(self):
-        self.assertFalse(SunshineApi(CREDS, FakeTransport(status=500)).pair("1234", "x")[0])
-        self.assertFalse(SunshineApi(CREDS, FakeTransport(body="<html>")).pair("1234", "x")[0])
+    def test_http_error_shows_sunshine_detail_and_garbage_body_fails(self):
+        ok, message = SunshineApi(CREDS, FakeTransport(post=(400, '{"error":"Invalid CSRF token"}'))).pair("1234", "x")
+        self.assertFalse(ok)
+        self.assertIn("Invalid CSRF token", message)
+        self.assertFalse(SunshineApi(CREDS, FakeTransport(post=(200, "<html>"))).pair("1234", "x")[0])
+        self.assertFalse(SunshineApi(CREDS, FakeTransport(get=(200, "<html>"))).pair("1234", "x")[0])
 
     def test_unreachable(self):
         ok, message = SunshineApi(CREDS, FakeTransport(error=ConnectionRefusedError("refused"))).pair("1234", "x")
