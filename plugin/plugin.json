@@ -1,0 +1,11 @@
+{
+  "name": "PlayTodecker",
+  "author": "m-kiszka",
+  "flags": ["root"],
+  "api_version": 1,
+  "publish": {
+    "tags": ["streaming", "multiplayer", "root"],
+    "description": "Play your Steam Deck games together with a friend over the internet, Parsec-style.",
+    "image": ""
+  }
+}

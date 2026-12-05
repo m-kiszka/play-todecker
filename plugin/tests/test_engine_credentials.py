@@ -1,0 +1,117 @@
+import hashlib
+import os
+import stat
+import sys
+import tempfile
+import unittest
+
+import conftest  # noqa: F401
+from fakes import FakeRunner
+from playtodecker import credentials
+from playtodecker.engine import EngineError, EngineInstaller, EngineRelease
+from playtodecker.system import CommandResult
+
+PAYLOAD = b"fake appimage"
+RELEASE = EngineRelease("1.0", "https://example.invalid/s.AppImage", hashlib.sha256(PAYLOAD).hexdigest())
+
+
+def fake_download(payload=PAYLOAD):
+    def download(url, dest, progress):
+        with open(dest, "wb") as fh:
+            fh.write(payload)
+        if progress:
+            progress(1.0)
+        return hashlib.sha256(payload).hexdigest()
+
+    return download
+
+
+def extracting_runner(create_apprun=True):
+    """Simulates `<AppImage> --appimage-extract`, which creates squashfs-root/AppRun in cwd."""
+
+    def respond(argv):
+        return CommandResult(0, "", "")
+
+    runner = FakeRunner(respond)
+    original = runner.run
+
+    async def run(argv, env=None, as_user=None, cwd=None, timeout=30.0):
+        if create_apprun and "--appimage-extract" in argv:
+            os.makedirs(os.path.join(cwd, "squashfs-root"), exist_ok=True)
+            open(os.path.join(cwd, "squashfs-root", "AppRun"), "w").close()
+        return await original(argv, env, as_user, cwd, timeout)
+
+    runner.run = run
+    return runner
+
+
+class EngineInstallerTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = self.tmp.name
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    async def test_installs_verifies_extracts_and_marks(self):
+        inst = EngineInstaller(self.base, extracting_runner(), RELEASE, fake_download())
+        self.assertFalse(inst.is_installed())
+        progress = []
+        await inst.install(progress.append)
+        self.assertTrue(inst.is_installed())
+        self.assertEqual(progress, [1.0])
+        self.assertFalse(os.path.exists(os.path.join(inst.install_dir, "sunshine.AppImage")))
+
+    async def test_rejects_checksum_mismatch_and_leaves_nothing(self):
+        inst = EngineInstaller(self.base, extracting_runner(), RELEASE, fake_download(b"tampered"))
+        with self.assertRaises(EngineError):
+            await inst.install()
+        self.assertFalse(os.path.exists(inst.install_dir))
+
+    async def test_fails_when_extraction_produces_no_apprun(self):
+        inst = EngineInstaller(self.base, extracting_runner(create_apprun=False), RELEASE, fake_download())
+        with self.assertRaises(EngineError):
+            await inst.install()
+        self.assertFalse(inst.is_installed())
+
+    async def test_removes_older_versions_after_install(self):
+        old = os.path.join(self.base, "sunshine-0.9")
+        os.makedirs(old)
+        await EngineInstaller(self.base, extracting_runner(), RELEASE, fake_download()).install()
+        self.assertFalse(os.path.exists(old))
+
+    async def test_second_install_is_a_no_op(self):
+        runner = extracting_runner()
+        inst = EngineInstaller(self.base, runner, RELEASE, fake_download())
+        await inst.install()
+        calls = len(runner.calls)
+        await inst.install()
+        self.assertEqual(len(runner.calls), calls)
+
+
+class CredentialsTest(unittest.TestCase):
+    def test_round_trip_and_owner_only_permissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "sub", "credentials.json")
+            creds = credentials.generate()
+            credentials.save(path, creds)
+            self.assertEqual(credentials.load(path), creds)
+            if sys.platform != "win32":
+                self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+
+    def test_generated_password_is_long_and_random(self):
+        a, b = credentials.generate(), credentials.generate()
+        self.assertGreaterEqual(len(a.password), 20)
+        self.assertNotEqual(a.password, b.password)
+
+    def test_load_missing_or_corrupt_returns_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "c.json")
+            self.assertIsNone(credentials.load(path))
+            with open(path, "w") as fh:
+                fh.write("{not json")
+            self.assertIsNone(credentials.load(path))
+
+
+if __name__ == "__main__":
+    unittest.main()

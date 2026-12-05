@@ -15,6 +15,17 @@ Works with non-Steam games (e.g. emulators).
 - **Guest (Windows):** a single app with embedded Tailscale and a bundled
   [Moonlight](https://moonlight-stream.org) client. The guest joins through an invite link, no accounts needed.
 
+## Development
+
+Requirements on the dev PC: Python 3.11+, Node.js (pnpm 9 is fetched through `npx`), OpenSSH client.
+
+```bash
+python scripts/build_plugin.py          # unit tests + frontend build + out/PlayTodecker-<version>.zip
+python scripts/deploy.py <deck-ip>      # copy to ~/homebrew/plugins/PlayTodecker and restart Decky
+```
+
+Backend tests only: `cd plugin && python -m unittest discover -s tests`.
+
 ## License
 
 PlayTodecker's own code is released under the [MIT License](LICENSE).

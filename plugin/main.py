@@ -1,0 +1,76 @@
+"""PlayTodecker Decky backend: thin glue between Decky Loader and `py_modules/playtodecker`."""
+
+import asyncio
+import os
+import pwd
+import shutil
+
+import decky  # provided by Decky Loader at run time
+
+from playtodecker.audio import AudioGuard
+from playtodecker.composite import CompositeForcer
+from playtodecker.engine import EngineInstaller
+from playtodecker.host import HostController, HostPaths
+from playtodecker.system import SubprocessLauncher, SubprocessRunner
+
+
+def _build_controller() -> HostController:
+    user = decky.DECKY_USER
+    uid = pwd.getpwnam(user).pw_uid
+    user_runtime_dir = f"/run/user/{uid}"
+    runner = SubprocessRunner()
+    runtime = decky.DECKY_PLUGIN_RUNTIME_DIR
+    paths = HostPaths(
+        config_home=os.path.join(runtime, "config"),
+        credentials_file=os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "credentials.json"),
+        stdout_log=os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "sunshine-stdout.log"),
+    )
+    return HostController(
+        installer=EngineInstaller(os.path.join(runtime, "engine"), runner),
+        runner=runner,
+        launcher=SubprocessLauncher(),
+        composite=CompositeForcer(runner, user),
+        audio=AudioGuard(runner, user, user_runtime_dir),
+        paths=paths,
+        user_runtime_dir=user_runtime_dir,
+    )
+
+
+class Plugin:
+    host: HostController
+
+    async def _main(self):
+        self.host = _build_controller()
+        decky.logger.info("PlayTodecker loaded")
+
+    async def _unload(self):
+        # Never leave Sunshine running or gamescope forced into composition after the plugin goes away.
+        if getattr(self, "host", None) is not None:
+            await self.host.stop()
+        decky.logger.info("PlayTodecker unloaded")
+
+    async def _uninstall(self):
+        if getattr(self, "host", None) is not None:
+            await self.host.stop()
+        shutil.rmtree(os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "engine"), ignore_errors=True)
+        decky.logger.info("PlayTodecker uninstalled; engine removed")
+
+    # ---- methods callable from the frontend -------------------------------------------
+
+    async def get_status(self) -> dict:
+        return self.host.status()
+
+    async def start_hosting(self) -> dict:
+        # The first start downloads ~40 MB; run it in the background and let the UI poll get_status.
+        self._start_task = asyncio.ensure_future(self.host.start())
+        await asyncio.sleep(0)
+        return self.host.status()
+
+    async def stop_hosting(self) -> dict:
+        return await self.host.stop()
+
+    async def get_credentials(self) -> dict:
+        creds = self.host.credentials()
+        if creds is None:
+            return {"username": "", "password": ""}
+        return {"username": creds.username, "password": creds.password}

@@ -1,0 +1,23 @@
+import { callable } from "@decky/api";
+
+export type HostState = "idle" | "installing" | "starting" | "running" | "stopping" | "error";
+
+export interface HostStatus {
+  state: HostState;
+  error: string;
+  engine_installed: boolean;
+  engine_version: string;
+  install_progress: number;
+  lan_ip: string;
+  web_ui_url: string;
+}
+
+export interface Credentials {
+  username: string;
+  password: string;
+}
+
+export const getStatus = callable<[], HostStatus>("get_status");
+export const startHosting = callable<[], HostStatus>("start_hosting");
+export const stopHosting = callable<[], HostStatus>("stop_hosting");
+export const getCredentials = callable<[], Credentials>("get_credentials");

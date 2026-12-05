@@ -1,0 +1,195 @@
+import asyncio
+import os
+import tempfile
+import unittest
+
+import conftest  # noqa: F401
+from fakes import FakeInstaller, FakeLauncher, FakeRunner
+from playtodecker import host as host_mod
+from playtodecker import sunshine_config
+from playtodecker.audio import AudioGuard
+from playtodecker.composite import CompositeForcer
+from playtodecker.engine import EngineError
+from playtodecker.host import HostController, HostPaths
+from playtodecker.system import CommandResult
+
+
+def deck_responder(argv):
+    if argv[:2] == ["pactl", "get-default-sink"]:
+        return CommandResult(0, "alsa_speaker\n", "")
+    if "xprop" in argv and "-set" not in argv:
+        return CommandResult(0, "GAMESCOPE_COMPOSITE_FORCE:  not found.", "")
+    return CommandResult(0, "", "")
+
+
+async def no_sleep(_seconds):
+    await asyncio.sleep(0)
+
+
+class HostControllerTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        root = self.tmp.name
+        self.paths = HostPaths(
+            config_home=os.path.join(root, "config"),
+            credentials_file=os.path.join(root, "settings", "credentials.json"),
+            stdout_log=os.path.join(root, "sunshine-stdout.log"),
+        )
+        self.runner = FakeRunner(deck_responder)
+        self.launcher = FakeLauncher()
+        self.installer = FakeInstaller()
+        self.port_busy = False
+        self.now = 0.0
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def make(self):
+        def creds_side_effect(argv):
+            # `AppRun --creds` makes Sunshine write its state file.
+            if "--creds" in argv:
+                os.makedirs(self.paths.sunshine_dir, exist_ok=True)
+                open(self.paths.state_file, "w").close()
+            return deck_responder(argv)
+
+        self.runner._responder = creds_side_effect
+        return HostController(
+            installer=self.installer,
+            runner=self.runner,
+            launcher=self.launcher,
+            composite=CompositeForcer(self.runner, "deck"),
+            audio=AudioGuard(self.runner, "deck", "/run/user/1000"),
+            paths=self.paths,
+            user_runtime_dir="/run/user/1000",
+            get_lan_ip=lambda: "192.168.31.14",
+            is_port_in_use=lambda: self.port_busy,
+            sleep=no_sleep,
+            clock=lambda: self.now,
+        )
+
+    async def settle(self):
+        for _ in range(10):
+            await asyncio.sleep(0)
+
+    async def test_start_configures_and_launches_sunshine(self):
+        host = self.make()
+        status = await host.start()
+        self.assertEqual(status["state"], host_mod.RUNNING, status["error"])
+        self.assertEqual(status["web_ui_url"], "https://192.168.31.14:47990")
+
+        spawned = self.launcher.spawned[0]
+        self.assertEqual(spawned["argv"], ["/engine/squashfs-root/AppRun", self.paths.conf_file])
+        env = spawned["env"]
+        self.assertEqual(env["XDG_CONFIG_HOME"], self.paths.config_home)
+        self.assertEqual(env["LIBVA_DRIVERS_PATH"], "/usr/lib/dri")
+        self.assertEqual(env["LIBVA_DRIVER_NAME"], "radeonsi")
+        self.assertEqual(env["PULSE_SERVER"], "unix:/run/user/1000/pulse/native")
+        self.assertNotIn("LD_LIBRARY_PATH", env)
+
+        with open(self.paths.conf_file) as fh:
+            conf = sunshine_config.parse(fh.read())
+        self.assertEqual(conf["encoder"], "vaapi")
+        self.assertEqual(conf["hevc_mode"], "1")
+        self.assertEqual(conf["file_apps"], self.paths.apps_file)
+        self.assertEqual(conf["csrf_allowed_origins"], "https://192.168.31.14:47990")
+        self.assertTrue(os.path.exists(self.paths.apps_file))
+
+        self.assertTrue(any("-set GAMESCOPE_COMPOSITE_FORCE 1" in c for c in self.runner.commands()))
+        self.assertIsNotNone(host.credentials())
+
+    async def test_credentials_are_created_once(self):
+        host = self.make()
+        await host.start()
+        await host.stop()
+        await host.start()
+        creds_calls = [c for c in self.runner.commands() if "--creds" in c]
+        self.assertEqual(len(creds_calls), 1)
+
+    async def test_user_settings_in_conf_survive_start(self):
+        os.makedirs(self.paths.sunshine_dir)
+        with open(self.paths.conf_file, "w") as fh:
+            fh.write("min_log_level = debug\nencoder = vulkan\n")
+        await self.make().start()
+        with open(self.paths.conf_file) as fh:
+            conf = sunshine_config.parse(fh.read())
+        self.assertEqual(conf["min_log_level"], "debug")
+        self.assertEqual(conf["encoder"], "vaapi")
+
+    async def test_installs_engine_when_missing(self):
+        self.installer.installed = False
+        host = self.make()
+        status = await host.start()
+        self.assertEqual(self.installer.install_calls, 1)
+        self.assertEqual(status["state"], host_mod.RUNNING)
+        self.assertEqual(status["install_progress"], 1.0)
+
+    async def test_install_failure_reports_error_and_changes_nothing(self):
+        self.installer.installed = False
+        self.installer.fail_with = EngineError("Download failed: offline")
+        host = self.make()
+        status = await host.start()
+        self.assertEqual(status["state"], host_mod.ERROR)
+        self.assertIn("offline", status["error"])
+        self.assertEqual(self.launcher.spawned, [])
+        self.assertFalse(any("-set GAMESCOPE_COMPOSITE_FORCE 1" in c for c in self.runner.commands()))
+
+    async def test_refuses_to_start_when_another_sunshine_runs(self):
+        self.port_busy = True
+        status = await self.make().start()
+        self.assertEqual(status["state"], host_mod.ERROR)
+        self.assertIn("Another Sunshine", status["error"])
+        self.assertEqual(self.launcher.spawned, [])
+
+    async def test_stop_kills_sunshine_and_restores_deck(self):
+        host = self.make()
+        await host.start()
+        proc = self.launcher.processes[0]
+        status = await host.stop()
+        self.assertEqual(status["state"], host_mod.IDLE)
+        self.assertTrue(proc.stopped)
+        self.assertTrue(self.runner.commands()[-2].endswith("-set GAMESCOPE_COMPOSITE_FORCE 0"))
+        self.assertEqual(self.runner.calls[-1]["argv"], ["pactl", "get-default-sink"])
+
+    async def test_start_twice_launches_once(self):
+        host = self.make()
+        await host.start()
+        await host.start()
+        self.assertEqual(len(self.launcher.spawned), 1)
+
+    async def test_restarts_after_a_crash(self):
+        host = self.make()
+        await host.start()
+        self.launcher.processes[0].crash(11)
+        await self.settle()
+        self.assertEqual(len(self.launcher.spawned), 2)
+        self.assertEqual(host.state, host_mod.RUNNING)
+
+    async def test_gives_up_after_repeated_crashes_and_cleans_up(self):
+        host = self.make()
+        await host.start()
+        for i in range(host_mod.MAX_RESTARTS + 1):
+            self.launcher.processes[-1].crash(11)
+            await self.settle()
+        self.assertEqual(host.state, host_mod.ERROR)
+        self.assertIn("keeps crashing", host.error)
+        self.assertEqual(len(self.launcher.spawned), host_mod.MAX_RESTARTS + 1)
+        self.assertTrue(self.runner.commands()[-2].endswith("-set GAMESCOPE_COMPOSITE_FORCE 0"))
+
+    async def test_crashes_outside_the_window_do_not_accumulate(self):
+        host = self.make()
+        await host.start()
+        for i in range(host_mod.MAX_RESTARTS + 2):
+            self.now += host_mod.RESTART_WINDOW_SECONDS + 1
+            self.launcher.processes[-1].crash(11)
+            await self.settle()
+        self.assertEqual(host.state, host_mod.RUNNING)
+
+    async def test_stop_after_error_returns_to_idle(self):
+        self.port_busy = True
+        host = self.make()
+        await host.start()
+        self.assertEqual((await host.stop())["state"], host_mod.IDLE)
+
+
+if __name__ == "__main__":
+    unittest.main()

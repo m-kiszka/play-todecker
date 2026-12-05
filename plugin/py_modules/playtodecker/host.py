@@ -1,0 +1,268 @@
+"""Hosting state machine: install engine, configure, start/supervise Sunshine, clean up."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import socket
+import time
+from dataclasses import dataclass
+from typing import Awaitable, Callable, Dict, List, Optional
+
+from . import credentials as creds_mod
+from . import sunshine_config
+from .audio import AudioGuard
+from .composite import CompositeForcer
+from .engine import EngineInstaller
+from .system import Launcher, ProcessHandle, Runner, clean_env
+
+IDLE = "idle"
+INSTALLING = "installing"
+STARTING = "starting"
+RUNNING = "running"
+STOPPING = "stopping"
+ERROR = "error"
+
+SUNSHINE_PORT = 47989
+MAX_RESTARTS = 3
+RESTART_WINDOW_SECONDS = 60.0
+RESTART_DELAY_SECONDS = 2.0
+
+log = logging.getLogger("playtodecker")
+
+
+@dataclass
+class HostPaths:
+    config_home: str  # passed as XDG_CONFIG_HOME; Sunshine's data lives in <config_home>/sunshine
+    credentials_file: str
+    stdout_log: str
+
+    @property
+    def sunshine_dir(self) -> str:
+        return os.path.join(self.config_home, "sunshine")
+
+    @property
+    def conf_file(self) -> str:
+        return os.path.join(self.sunshine_dir, "sunshine.conf")
+
+    @property
+    def apps_file(self) -> str:
+        return os.path.join(self.sunshine_dir, "apps.json")
+
+    @property
+    def state_file(self) -> str:
+        return os.path.join(self.sunshine_dir, "sunshine_state.json")
+
+
+def lan_ip() -> str:
+    """Address of the interface used for outbound traffic (no packet is sent)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))  # TEST-NET-1, never routed anywhere
+            return s.getsockname()[0]
+    except OSError:
+        return ""
+
+
+def port_in_use(port: int = SUNSHINE_PORT) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.3):
+            return True
+    except OSError:
+        return False
+
+
+class HostController:
+    def __init__(
+        self,
+        installer: EngineInstaller,
+        runner: Runner,
+        launcher: Launcher,
+        composite: CompositeForcer,
+        audio: AudioGuard,
+        paths: HostPaths,
+        user_runtime_dir: str,
+        get_lan_ip: Callable[[], str] = lan_ip,
+        is_port_in_use: Callable[[], bool] = port_in_use,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._installer = installer
+        self._runner = runner
+        self._launcher = launcher
+        self._composite = composite
+        self._audio = audio
+        self._paths = paths
+        self._user_runtime_dir = user_runtime_dir
+        self._get_lan_ip = get_lan_ip
+        self._is_port_in_use = is_port_in_use
+        self._sleep = sleep
+        self._clock = clock
+
+        self.state = IDLE
+        self.error = ""
+        self.install_progress = 0.0
+        self._proc: Optional[ProcessHandle] = None
+        self._monitor: Optional[asyncio.Task] = None
+        self._crash_times: List[float] = []
+        self._lock = asyncio.Lock()
+        self._lan_ip = ""
+
+    # ------------------------------------------------------------------ public API
+
+    def status(self) -> Dict[str, object]:
+        ip = self._lan_ip or self._get_lan_ip()
+        return {
+            "state": self.state,
+            "error": self.error,
+            "engine_installed": self._installer.is_installed(),
+            "engine_version": self._installer.release.version,
+            "install_progress": round(self.install_progress, 3),
+            "lan_ip": ip,
+            "web_ui_url": f"https://{ip}:{sunshine_config.WEB_UI_PORT}" if ip else "",
+        }
+
+    def credentials(self) -> Optional[creds_mod.Credentials]:
+        return creds_mod.load(self._paths.credentials_file)
+
+    async def start(self) -> Dict[str, object]:
+        async with self._lock:
+            if self.state in (RUNNING, STARTING, INSTALLING):
+                return self.status()
+            self.error = ""
+            try:
+                await self._start_locked()
+            except Exception as exc:  # report any failure to the UI and leave the Deck clean
+                log.exception("Starting hosting failed")
+                await self._cleanup()
+                self._set_error(str(exc) or exc.__class__.__name__)
+            return self.status()
+
+    async def stop(self) -> Dict[str, object]:
+        async with self._lock:
+            if self.state in (IDLE,):
+                return self.status()
+            self.state = STOPPING
+            await self._cleanup()
+            self.state = IDLE
+            self.error = ""
+            return self.status()
+
+    # ------------------------------------------------------------------ internals
+
+    async def _start_locked(self) -> None:
+        if self._is_port_in_use():
+            raise RuntimeError(
+                "Another Sunshine is already running (for example the Decky Sunshine plugin). Stop it first."
+            )
+
+        if not self._installer.is_installed():
+            self.state = INSTALLING
+            self.install_progress = 0.0
+            await self._installer.install(self._on_progress)  # raises EngineError on failure
+            self.install_progress = 1.0
+
+        self.state = STARTING
+        self._lan_ip = self._get_lan_ip()
+        await self._ensure_credentials()
+        self._write_config()
+        await self._audio.remember()
+        await self._composite.enable()
+        self._crash_times = []
+        await self._spawn()
+        self.state = RUNNING
+
+    def _on_progress(self, fraction: float) -> None:
+        self.install_progress = fraction
+
+    def _sunshine_env(self) -> Dict[str, str]:
+        return clean_env(
+            XDG_CONFIG_HOME=self._paths.config_home,
+            XDG_RUNTIME_DIR=self._user_runtime_dir,
+            PULSE_SERVER=f"unix:{self._user_runtime_dir}/pulse/native",
+            # The AppImage bundles libva but no driver: point it at SteamOS's Mesa driver.
+            LIBVA_DRIVERS_PATH="/usr/lib/dri",
+            LIBVA_DRIVER_NAME="radeonsi",
+        )
+
+    async def _ensure_credentials(self) -> None:
+        creds = creds_mod.load(self._paths.credentials_file)
+        if creds is not None and os.path.exists(self._paths.state_file):
+            return
+        creds = creds or creds_mod.generate()
+        os.makedirs(self._paths.sunshine_dir, exist_ok=True)
+        result = await self._runner.run(
+            [self._installer.apprun, "--creds", creds.username, creds.password],
+            env=self._sunshine_env(),
+            timeout=60,
+        )
+        if not result.ok:
+            raise RuntimeError(f"Could not set Sunshine credentials: {result.stderr.strip()[-300:]}")
+        creds_mod.save(self._paths.credentials_file, creds)
+
+    def _write_config(self) -> None:
+        os.makedirs(self._paths.sunshine_dir, exist_ok=True)
+        with open(self._paths.apps_file, "w", encoding="utf-8") as fh:
+            fh.write(sunshine_config.apps_json())
+        try:
+            with open(self._paths.conf_file, "r", encoding="utf-8") as fh:
+                existing = fh.read()
+        except OSError:
+            existing = ""
+        managed = sunshine_config.managed_settings(
+            self._paths.apps_file, sunshine_config.web_ui_origins(self._lan_ip)
+        )
+        with open(self._paths.conf_file, "w", encoding="utf-8") as fh:
+            fh.write(sunshine_config.merge(existing, managed))
+
+    async def _spawn(self) -> None:
+        self._proc = await self._launcher.spawn(
+            [self._installer.apprun, self._paths.conf_file], self._sunshine_env(), self._paths.stdout_log
+        )
+        log.info("Sunshine started (pid %s)", self._proc.pid)
+        self._monitor = asyncio.ensure_future(self._watch(self._proc))
+
+    async def _watch(self, proc: ProcessHandle) -> None:
+        rc = await proc.wait()
+        if self.state != RUNNING or proc is not self._proc:
+            return  # stopped on purpose
+        log.warning("Sunshine exited unexpectedly (code %s)", rc)
+        now = self._clock()
+        self._crash_times = [t for t in self._crash_times if now - t < RESTART_WINDOW_SECONDS] + [now]
+        if len(self._crash_times) > MAX_RESTARTS:
+            self._proc = None
+            await self._cleanup(stop_process=False)
+            self._set_error(f"Sunshine keeps crashing (last exit code {rc}). See the plugin logs.")
+            return
+        await self._sleep(RESTART_DELAY_SECONDS)
+        if self.state != RUNNING:
+            return
+        try:
+            await self._spawn()
+        except Exception as exc:
+            await self._cleanup(stop_process=False)
+            self._set_error(f"Could not restart Sunshine: {exc}")
+
+    async def _cleanup(self, stop_process: bool = True) -> None:
+        """Leave Game Mode exactly as we found it. Safe to call more than once."""
+        monitor, self._monitor = self._monitor, None
+        current = asyncio.current_task()
+        if monitor is not None and monitor is not current and not monitor.done():
+            monitor.cancel()
+        proc, self._proc = self._proc, None
+        if stop_process and proc is not None:
+            try:
+                await proc.stop()
+            except Exception:
+                log.exception("Stopping Sunshine failed")
+        for step in (self._composite.restore, self._audio.restore):
+            try:
+                await step()
+            except Exception:
+                log.exception("Cleanup step failed")
+
+    def _set_error(self, message: str) -> None:
+        self.state = ERROR
+        self.error = message
+        log.error(message)
