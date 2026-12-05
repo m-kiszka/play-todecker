@@ -1,0 +1,29 @@
+# Claude Code: local-only files (CLAUDE.md and .claude/settings.json stay committable)
+.claude/handoff/
+.claude/settings.local.json
+
+# Node / frontend build
+node_modules/
+plugin/dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# Go (guest app)
+guest/bin/
+
+# Downloaded third-party binaries and release artifacts
+plugin/bin/
+out/
+*.zip
+*.AppImage
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
