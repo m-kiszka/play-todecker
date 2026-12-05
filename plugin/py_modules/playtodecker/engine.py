@@ -6,9 +6,10 @@ import asyncio
 import hashlib
 import os
 import shutil
+import ssl
 import urllib.request
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence
 
 from .system import Runner
 
@@ -37,11 +38,29 @@ class EngineError(Exception):
     pass
 
 
+# Decky Loader's bundled Python does not find the system CA store on its own
+# (downloads fail with CERTIFICATE_VERIFY_FAILED), so point it at SteamOS's bundle explicitly.
+SYSTEM_CA_BUNDLES = (
+    "/etc/ssl/certs/ca-certificates.crt",  # SteamOS / Arch, Debian, Ubuntu
+    "/etc/ca-certificates/extracted/tls-ca-bundle.pem",  # Arch (source of the file above)
+    "/etc/pki/tls/certs/ca-bundle.crt",  # Fedora-based distros
+)
+
+
+def system_ssl_context(candidates: Sequence[str] = SYSTEM_CA_BUNDLES) -> ssl.SSLContext:
+    """A verifying TLS context using the first system CA bundle found (falls back to Python's default)."""
+    for path in candidates:
+        if os.path.isfile(path):
+            return ssl.create_default_context(cafile=path)
+    return ssl.create_default_context()
+
+
 def default_download(url: str, dest: str, progress: Optional[ProgressCallback]) -> str:
     """Blocking download; returns the SHA-256 of what was written."""
     digest = hashlib.sha256()
     request = urllib.request.Request(url, headers={"User-Agent": "PlayTodecker"})
-    with urllib.request.urlopen(request, timeout=60) as response, open(dest, "wb") as out:
+    context = system_ssl_context()
+    with urllib.request.urlopen(request, timeout=60, context=context) as response, open(dest, "wb") as out:
         total = int(response.headers.get("Content-Length") or 0)
         done = 0
         while True:

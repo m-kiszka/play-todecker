@@ -89,6 +89,25 @@ class EngineInstallerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(runner.calls), calls)
 
 
+class SystemSslContextTest(unittest.TestCase):
+    def test_uses_first_existing_bundle_and_keeps_verification(self):
+        import ssl
+        from unittest import mock
+
+        from playtodecker import engine
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle = os.path.join(tmp, "ca.crt")
+            open(bundle, "w").close()
+            with mock.patch.object(engine.ssl, "create_default_context") as create:
+                engine.system_ssl_context([os.path.join(tmp, "missing.crt"), bundle])
+            create.assert_called_once_with(cafile=bundle)
+
+        ctx = engine.system_ssl_context([])  # nothing found: Python default, still verifying
+        self.assertEqual(ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(ctx.check_hostname)
+
+
 class CredentialsTest(unittest.TestCase):
     def test_round_trip_and_owner_only_permissions(self):
         with tempfile.TemporaryDirectory() as tmp:
