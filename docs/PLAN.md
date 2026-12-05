@@ -45,7 +45,18 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    managed download + QR/code login + start/stop with hosting; leftover processes from a plugin restart
    are stopped on start. Still to see in a real session: the friend's peer shows "Direct"). Detect or ship, QR login in QAM, `100.x` address, direct vs DERP indicator.
    Tests: `tailscale status --json` parsing.
-4. **Guest app.** Invite links (Tailscale OAuth client on the host account, ACL limiting guests to
-   Moonlight ports on the Deck), `tsnet` port forwarding, bundled Moonlight. Measure added latency.
+4. **Guest app.** Decided 2026-12-05:
+   - Invites: the plugin mints a single-use, pre-authorized, ephemeral Tailscale auth key tagged
+     `tag:playtodecker-guest` (Tailscale OAuth client, scope `auth_keys`), bundles it with the Deck's
+     100.x address and a random pairing PIN into an invite link, shown as a QR code in the QAM.
+   - Access: the host pastes a policy snippet once (the plugin never edits the tailnet policy):
+     guests may only reach Sunshine's ports on the Deck.
+   - OAuth client ID/secret are entered once through a temporary setup page the plugin serves on the
+     LAN (address + one-time code shown in the QAM).
+   - Guest app: Go + `tsnet` (userspace, no admin rights or driver), forwards Moonlight's ports from
+     127.0.0.1 to the Deck, bundles portable Moonlight, pairs with `moonlight pair 127.0.0.1 --pin <PIN>`
+     (the plugin auto-approves that one pending pairing), then starts the stream. Small native window
+     (Wails, WebView2), must run on Windows 10 and 11.
+   - Order: 4a tunnel spike (CLI, measure added latency) -> 4b invites in the plugin -> 4c guest app.
 5. **Polish.** Sleep/resume and Game/Desktop Mode switches, host bitrate cap, README for host and guest,
    GitHub Actions release zip.
