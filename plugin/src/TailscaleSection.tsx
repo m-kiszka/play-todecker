@@ -49,6 +49,59 @@ function useTailscaleStatus(): [TailscaleStatus | null, string, () => Promise<vo
   return [status, callError, refresh];
 }
 
+/** Splits https://login.tailscale.com/a/<code> into the fixed part and a code that is easy to type. */
+function splitLoginUrl(url: string): { base: string; code: string } | null {
+  const m = url.match(/^https?:\/\/(login\.tailscale\.com\/a\/)([A-Za-z0-9]+)\/?$/);
+  return m ? { base: m[1], code: m[2] } : null;
+}
+
+function groupCode(code: string): string {
+  return code.replace(/(.{4})(?=.)/g, "$1 ");
+}
+
+function LoginInstructions({ url, qr }: { url: string; qr: string }) {
+  const parts = splitLoginUrl(url);
+  const wrap = { wordBreak: "break-all" as const, overflowWrap: "anywhere" as const };
+  return (
+    <>
+      <PanelSectionRow>
+        <Field
+          label="Log in"
+          description="Scan the QR code with your phone, or open the address below on any computer."
+        />
+      </PanelSectionRow>
+      {parts ? (
+        <PanelSectionRow>
+          <div style={{ padding: "4px 0 8px", ...wrap }}>
+            <div style={{ opacity: 0.8 }}>{parts.base}</div>
+            <div style={{ fontSize: "1.6em", fontFamily: "monospace", letterSpacing: "0.05em", marginTop: 4 }}>
+              {groupCode(parts.code)}
+            </div>
+            <div style={{ opacity: 0.6, fontSize: "0.85em", marginTop: 4 }}>
+              Type it without spaces, e.g. {parts.base}
+              {parts.code.slice(0, 4)}…
+            </div>
+          </div>
+        </PanelSectionRow>
+      ) : (
+        <PanelSectionRow>
+          <div style={{ padding: "4px 0 8px", ...wrap }}>{url}</div>
+        </PanelSectionRow>
+      )}
+      {qr && (
+        <PanelSectionRow>
+          <div style={{ display: "flex", justifyContent: "center", padding: "8px 0" }}>
+            <img
+              src={qr}
+              style={{ width: 200, height: 200, imageRendering: "pixelated", background: "white", padding: 8 }}
+            />
+          </div>
+        </PanelSectionRow>
+      )}
+    </>
+  );
+}
+
 export function TailscaleSection({ hosting }: { hosting: boolean }) {
   const [status, callError, refresh] = useTailscaleStatus();
   const [busy, setBusy] = useState(false);
@@ -132,21 +185,7 @@ export function TailscaleSection({ hosting }: { hosting: boolean }) {
       )}
 
       {managed && status.login_url && !loggedIn && (
-        <>
-          <PanelSectionRow>
-            <Field label="Log in" description={`Scan with your phone or open: ${status.login_url}`} />
-          </PanelSectionRow>
-          {status.login_qr && (
-            <PanelSectionRow>
-              <div style={{ display: "flex", justifyContent: "center", padding: "8px 0" }}>
-                <img
-                  src={status.login_qr}
-                  style={{ width: 200, height: 200, imageRendering: "pixelated", background: "white", padding: 8 }}
-                />
-              </div>
-            </PanelSectionRow>
-          )}
-        </>
+        <LoginInstructions url={status.login_url} qr={status.login_qr} />
       )}
 
       {!managed && status.backend_state === "NeedsLogin" && (
