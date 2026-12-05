@@ -57,7 +57,7 @@ export interface TailscalePeer {
 }
 
 export interface TailscaleStatus {
-  mode: "system" | "managed";
+  mode: "system" | "managed" | "unknown";
   installed: boolean;
   version: string;
   installing: boolean;

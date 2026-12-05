@@ -135,7 +135,11 @@ class Plugin:
         return result
 
     async def get_tailscale_status(self) -> dict:
-        return await self.tailscale.status()
+        try:
+            return await self.tailscale.status()
+        except Exception as exc:
+            decky.logger.exception("get_tailscale_status failed")
+            return {"mode": "unknown", "error": f"{exc.__class__.__name__}: {exc}"}
 
     async def download_tailscale(self) -> dict:
         self._ts_install_task = asyncio.ensure_future(self.tailscale.install())

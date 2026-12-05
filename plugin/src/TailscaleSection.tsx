@@ -29,14 +29,16 @@ const STATE_LABEL: Record<string, string> = {
   NoState: "Starting…",
 };
 
-function useTailscaleStatus(): [TailscaleStatus | null, () => Promise<void>] {
+function useTailscaleStatus(): [TailscaleStatus | null, string, () => Promise<void>] {
   const [status, setStatus] = useState<TailscaleStatus | null>(null);
+  const [callError, setCallError] = useState("");
   const refresh = useCallback(async () => {
     try {
       const s = await getTailscaleStatus();
       setStatus((prev) => (JSON.stringify(prev) === JSON.stringify(s) ? prev : s));
-    } catch {
-      // backend not ready yet
+      setCallError("");
+    } catch (e) {
+      setCallError(String(e));
     }
   }, []);
   useEffect(() => {
@@ -44,11 +46,11 @@ function useTailscaleStatus(): [TailscaleStatus | null, () => Promise<void>] {
     const timer = setInterval(refresh, POLL_MS);
     return () => clearInterval(timer);
   }, [refresh]);
-  return [status, refresh];
+  return [status, callError, refresh];
 }
 
 export function TailscaleSection({ hosting }: { hosting: boolean }) {
-  const [status, refresh] = useTailscaleStatus();
+  const [status, callError, refresh] = useTailscaleStatus();
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
 
@@ -67,7 +69,18 @@ export function TailscaleSection({ hosting }: { hosting: boolean }) {
     [refresh],
   );
 
-  if (status === null) return null;
+  if (status === null || status.mode === "unknown" || !status.peers) {
+    const problem = callError || status?.error || "";
+    return (
+      <PanelSection title="Internet (Tailscale)">
+        <PanelSectionRow>
+          <Field label="Tailscale" description={problem ? `Problem: ${problem}` : undefined}>
+            {problem ? "Error" : "Checking…"}
+          </Field>
+        </PanelSectionRow>
+      </PanelSection>
+    );
+  }
 
   const managed = status.mode === "managed";
   const loggedIn = status.backend_state === "Running";
