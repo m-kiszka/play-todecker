@@ -94,3 +94,16 @@ class Plugin:
             return {"ok": False, "message": "Pairing crashed, see the plugin log."}
         decky.logger.info("pair_guest result: %s", result)
         return result
+
+    async def cancel_pairing(self) -> dict:
+        result = await self.host.cancel_pairing()
+        decky.logger.info("cancel_pairing: %s", result)
+        return result
+
+    async def list_clients(self) -> dict:
+        return await self.host.clients()
+
+    async def unpair_client(self, uuid: str) -> dict:
+        result = await self.host.unpair(uuid)
+        decky.logger.info("unpair_client(%s): %s", uuid, result)
+        return result

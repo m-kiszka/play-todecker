@@ -15,6 +15,7 @@ from . import sunshine_config
 from .audio import AudioGuard
 from .composite import CompositeForcer
 from .engine import EngineInstaller
+from .guest_status import GuestLogWatcher
 from .sunshine_api import SunshineApi
 from .system import Launcher, ProcessHandle, Runner, clean_env
 
@@ -111,6 +112,7 @@ class HostController:
         self._crash_times: List[float] = []
         self._lock = asyncio.Lock()
         self._lan_ip = ""
+        self._guests = GuestLogWatcher(paths.stdout_log)
 
     # ------------------------------------------------------------------ public API
 
@@ -124,6 +126,7 @@ class HostController:
             "install_progress": round(self.install_progress, 3),
             "lan_ip": ip,
             "web_ui_url": f"https://{ip}:{sunshine_config.WEB_UI_PORT}" if ip else "",
+            "guests_connected": self._guests.poll() if self.state == RUNNING else 0,
         }
 
     def credentials(self) -> Optional[creds_mod.Credentials]:
@@ -196,15 +199,39 @@ class HostController:
                 return {"ok": False, "message": self.error}
             return {"ok": True, "message": "Saved and applied (Sunshine restarted)."}
 
-    async def pair(self, pin: str, device_name: str) -> Dict[str, object]:
-        """Enter the PIN Moonlight shows on the guest's PC."""
+    def _api(self) -> Optional[SunshineApi]:
+        creds = self.credentials()
+        return self._api_factory(creds) if creds is not None else None
+
+    async def _api_call(self, name: str, *args) -> Dict[str, object]:
         if self.state != RUNNING:
             return {"ok": False, "message": "Start hosting first."}
-        creds = self.credentials()
-        if creds is None:
+        api = self._api()
+        if api is None:
             return {"ok": False, "message": "No login stored. Restart hosting."}
-        ok, message = await asyncio.to_thread(self._api_factory(creds).pair, (pin or "").strip(), device_name)
+        ok, message = await asyncio.to_thread(getattr(api, name), *args)
         return {"ok": ok, "message": message}
+
+    async def pair(self, pin: str, device_name: str) -> Dict[str, object]:
+        """Enter the PIN Moonlight shows on the guest's PC."""
+        return await self._api_call("pair", (pin or "").strip(), device_name)
+
+    async def cancel_pairing(self) -> Dict[str, object]:
+        return await self._api_call("cancel_pending")
+
+    async def unpair(self, uuid: str) -> Dict[str, object]:
+        return await self._api_call("unpair", uuid or "")
+
+    async def clients(self) -> Dict[str, object]:
+        if self.state != RUNNING:
+            return {"ok": False, "message": "Start hosting to see paired devices.", "clients": []}
+        api = self._api()
+        if api is None:
+            return {"ok": False, "message": "No login stored. Restart hosting.", "clients": []}
+        clients, problem = await asyncio.to_thread(api.list_clients)
+        if clients is None:
+            return {"ok": False, "message": problem, "clients": []}
+        return {"ok": True, "message": "", "clients": clients}
 
     # ------------------------------------------------------------------ internals
 
@@ -268,6 +295,7 @@ class HostController:
             fh.write(sunshine_config.merge(existing, managed))
 
     async def _spawn(self) -> None:
+        self._guests.reset()  # the launcher truncates the log on every start
         self._proc = await self._launcher.spawn(
             [self._installer.apprun, self._paths.conf_file], self._sunshine_env(), self._paths.stdout_log
         )

@@ -3,19 +3,23 @@ import { definePlugin, toaster } from "@decky/api";
 import { useCallback, useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
 
-import { askForm } from "./FormModal";
+import { askConfirm, askForm } from "./FormModal";
 import {
   ActionResult,
   Credentials,
   HostState,
   HostStatus,
+  PairedClient,
+  cancelPairing,
   downloadEngine,
   getCredentials,
   getStatus,
+  listClients,
   pairGuest,
   setCredentials,
   startHosting,
   stopHosting,
+  unpairClient,
 } from "./backend";
 
 const POLL_MS = 1000;
@@ -68,7 +72,7 @@ function ResultRow({ result }: { result: ActionResult | null }) {
   );
 }
 
-function PairingSection() {
+function PairingSection({ onPaired }: { onPaired: () => void }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ActionResult | null>(null);
 
@@ -90,6 +94,16 @@ function PairingSection() {
       const r = await pairGuest(values.pin, values.name.trim() || "Guest");
       setResult(r);
       notify(r);
+      if (r.ok) onPaired();
+    } finally {
+      setBusy(false);
+    }
+  }, [onPaired]);
+
+  const cancel = useCallback(async () => {
+    setBusy(true);
+    try {
+      setResult(await cancelPairing());
     } finally {
       setBusy(false);
     }
@@ -108,6 +122,76 @@ function PairingSection() {
           {busy ? "Pairing…" : "Enter PIN"}
         </ButtonItem>
       </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          layout="below"
+          disabled={busy}
+          onClick={cancel}
+          description="Use when Moonlight says a pairing session already exists (error 409)."
+        >
+          Cancel waiting pairing
+        </ButtonItem>
+      </PanelSectionRow>
+      <ResultRow result={result} />
+    </PanelSection>
+  );
+}
+
+function DevicesSection({ version }: { version: number }) {
+  const [clients, setClients] = useState<PairedClient[] | null>(null);
+  const [result, setResult] = useState<ActionResult | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const r = await listClients();
+    setClients(r.clients);
+    setResult(r.ok ? null : r);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load, version]);
+
+  const remove = useCallback(
+    async (client: PairedClient) => {
+      const yes = await askConfirm(
+        "Remove device?",
+        `"${client.name}" will not be able to connect until it pairs again.`,
+        "Remove",
+      );
+      if (!yes) return;
+      setBusy(true);
+      try {
+        const r = await unpairClient(client.uuid);
+        setResult(r);
+        notify(r);
+        await load();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [load],
+  );
+
+  return (
+    <PanelSection title="Paired devices">
+      {clients !== null && clients.length === 0 && (
+        <PanelSectionRow>
+          <Field label="None yet" description="Devices appear here after pairing." />
+        </PanelSectionRow>
+      )}
+      {(clients ?? []).map((c) => (
+        <PanelSectionRow key={c.uuid}>
+          <ButtonItem
+            layout="below"
+            disabled={busy}
+            onClick={() => remove(c)}
+            description={c.enabled ? undefined : "Disabled in Sunshine"}
+          >
+            {`Remove ${c.name}`}
+          </ButtonItem>
+        </PanelSectionRow>
+      ))}
       <ResultRow result={result} />
     </PanelSection>
   );
@@ -188,6 +272,8 @@ function LoginSection({ webUiUrl }: { webUiUrl: string }) {
 function Content() {
   const [status, setStatus] = useHostStatus();
   const [busy, setBusy] = useState(false);
+  const [devicesVersion, setDevicesVersion] = useState(0);
+  const bumpDevices = useCallback(() => setDevicesVersion((v) => v + 1), []);
 
   const run = useCallback(
     async (action: () => Promise<HostStatus>) => {
@@ -244,6 +330,17 @@ function Content() {
         <PanelSectionRow>
           <Field label="Status">{stateText}</Field>
         </PanelSectionRow>
+        {status.state === "running" && (
+          <PanelSectionRow>
+            <Field label="Guest">
+              {status.guests_connected > 0
+                ? status.guests_connected > 1
+                  ? `${status.guests_connected} connected`
+                  : "Connected"
+                : "Not connected"}
+            </Field>
+          </PanelSectionRow>
+        )}
         {status.error && (
           <PanelSectionRow>
             <Field label="Problem" description={status.error} />
@@ -251,7 +348,12 @@ function Content() {
         )}
       </PanelSection>
 
-      {status.state === "running" && <PairingSection />}
+      {status.state === "running" && (
+        <>
+          <PairingSection onPaired={bumpDevices} />
+          <DevicesSection version={devicesVersion} />
+        </>
+      )}
 
       <LoginSection webUiUrl={status.state === "running" ? status.web_ui_url : ""} />
 

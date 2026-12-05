@@ -71,3 +71,24 @@ export function askForm(props: Omit<FormModalProps, "onSubmit" | "closeModal">):
     );
   });
 }
+
+/** Yes/no question in a modal; resolves true only when confirmed. */
+export function askConfirm(title: string, description: string, okText: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let confirmed = false;
+    showModal(
+      <ConfirmModal
+        strTitle={title}
+        strDescription={description}
+        strOKButtonText={okText}
+        bDestructiveWarning
+        onOK={() => {
+          confirmed = true;
+          resolve(true);
+        }}
+      />,
+      undefined,
+      { fnOnClose: () => !confirmed && resolve(false) },
+    );
+  });
+}

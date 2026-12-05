@@ -261,6 +261,55 @@ class HostControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(seen["args"], ("1234", "Laptop"))
         self.assertEqual(seen["creds"].username, host.credentials().username)
 
+    async def test_guest_status_follows_sunshine_log_and_resets_on_restart(self):
+        host = self.make()
+        self.assertEqual(host.status()["guests_connected"], 0)
+        await host.start()
+        with open(self.paths.stdout_log, "w") as fh:
+            fh.write("Info: CLIENT CONNECTED\n")
+        self.assertEqual(host.status()["guests_connected"], 1)
+        with open(self.paths.stdout_log, "w") as fh:
+            fh.write("")  # the real launcher truncates the log on restart
+        self.launcher.processes[0].crash(11)
+        await self.settle()
+        self.assertEqual(host.status()["guests_connected"], 0)
+        await host.stop()
+        self.assertEqual(host.status()["guests_connected"], 0)
+
+    async def test_api_actions_need_running_host(self):
+        host = self.make()
+        self.assertFalse((await host.cancel_pairing())["ok"])
+        self.assertFalse((await host.unpair("u1"))["ok"])
+        result = await host.clients()
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["clients"], [])
+
+    async def test_api_actions_are_forwarded(self):
+        calls = []
+
+        class FakeApi:
+            def __init__(self, creds):
+                pass
+
+            def cancel_pending(self):
+                calls.append("cancel")
+                return True, "Cancelled."
+
+            def unpair(self, uuid):
+                calls.append(("unpair", uuid))
+                return True, "Removed."
+
+            def list_clients(self):
+                return [{"uuid": "u1", "name": "Laptop", "enabled": True}], ""
+
+        host = self.make()
+        host._api_factory = FakeApi
+        await host.start()
+        self.assertEqual(await host.cancel_pairing(), {"ok": True, "message": "Cancelled."})
+        self.assertEqual(await host.unpair("u1"), {"ok": True, "message": "Removed."})
+        self.assertEqual((await host.clients())["clients"][0]["name"], "Laptop")
+        self.assertEqual(calls, ["cancel", ("unpair", "u1")])
+
     async def test_stop_after_error_returns_to_idle(self):
         self.port_busy = True
         host = self.make()

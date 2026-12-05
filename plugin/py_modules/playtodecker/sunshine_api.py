@@ -54,9 +54,9 @@ class SunshineApi:
         token = base64.b64encode(f"{self._creds.username}:{self._creds.password}".encode()).decode()
         return {"Authorization": f"Basic {token}", "Content-Type": "application/json"}
 
-    def _call(self, method: str, body: Optional[dict] = None) -> Tuple[int, dict]:
+    def _call(self, method: str, body: Optional[dict] = None, path: str = "/api/pin") -> Tuple[int, dict]:
         data = json.dumps(body).encode() if body is not None else None
-        status, text = self._transport(method, f"{BASE_URL}/api/pin", self._headers(), data)
+        status, text = self._transport(method, f"{BASE_URL}{path}", self._headers(), data)
         try:
             parsed = json.loads(text)
         except ValueError:
@@ -103,3 +103,53 @@ class SunshineApi:
         if data.get("status") in (True, "true"):
             return True, "Paired. The guest can now start the stream."
         return False, "Pairing failed: check the PIN and that Moonlight is still showing it."
+
+    def cancel_pending(self) -> Tuple[bool, str]:
+        """Drop every pairing request waiting for a PIN (fixes Moonlight's error 409)."""
+        pairings, problem = self.pending_pairings()
+        if pairings is None:
+            return False, problem
+        ids = [p.get("id") for p in pairings if isinstance(p, dict) and p.get("id")]
+        if not ids:
+            return True, "No pairing was waiting."
+        try:
+            for pairing_id in ids:
+                status, data = self._call("DELETE", {"pairing_id": pairing_id})
+                if status != 200:
+                    return False, self._http_problem(status, data)
+        except OSError as exc:
+            return False, f"Sunshine is not reachable: {exc}"
+        return True, f"Cancelled {len(ids)} waiting pairing{'s' if len(ids) > 1 else ''}. The guest can try again."
+
+    def list_clients(self) -> Tuple[Optional[list], str]:
+        """Paired devices as [{"uuid", "name", "enabled"}]. Returns (list or None, error message)."""
+        try:
+            status, data = self._call("GET", path="/api/clients/list")
+        except OSError as exc:
+            return None, f"Sunshine is not reachable: {exc}"
+        if status != 200:
+            return None, self._http_problem(status, data)
+        clients = []
+        for item in data.get("named_certs") or []:
+            if isinstance(item, dict) and item.get("uuid"):
+                clients.append(
+                    {
+                        "uuid": str(item["uuid"]),
+                        "name": str(item.get("name") or "Unnamed device"),
+                        "enabled": item.get("enabled", True) not in (False, "false"),
+                    }
+                )
+        return clients, ""
+
+    def unpair(self, uuid: str) -> Tuple[bool, str]:
+        if not uuid:
+            return False, "No device selected."
+        try:
+            status, data = self._call("POST", {"uuid": uuid}, path="/api/clients/unpair")
+        except OSError as exc:
+            return False, f"Sunshine is not reachable: {exc}"
+        if status != 200:
+            return False, self._http_problem(status, data)
+        if data.get("status") in (True, "true"):
+            return True, "Device removed. It has to pair again to connect."
+        return False, "Sunshine did not find that device."

@@ -12,10 +12,11 @@ PENDING = json.dumps({"pairings": [{"id": ID_OLD, "name": "", "address": "a"}, {
 
 
 class FakeTransport:
-    """Answers GET /api/pin and POST /api/pin with canned responses."""
+    """Canned responses keyed by method, or by (method, path) for the non-PIN endpoints."""
 
-    def __init__(self, get=(200, PENDING), post=(200, '{"status": true}'), error=None):
-        self.responses = {"GET": get, "POST": post}
+    def __init__(self, get=(200, PENDING), post=(200, '{"status": true}'), error=None, **routes):
+        self.responses = {"GET": get, "POST": post, "DELETE": (200, '{"status": true}')}
+        self.routes = routes  # e.g. clients=(200, ...), unpair=(200, ...)
         self.error = error
         self.requests = []
 
@@ -23,6 +24,10 @@ class FakeTransport:
         self.requests.append({"method": method, "url": url, "headers": headers, "body": body})
         if self.error:
             raise self.error
+        if url.endswith("/api/clients/list"):
+            return self.routes["clients"]
+        if url.endswith("/api/clients/unpair"):
+            return self.routes["unpair"]
         return self.responses[method]
 
     def posts(self):
@@ -88,6 +93,45 @@ class SunshineApiTest(unittest.TestCase):
             self.assertFalse(SunshineApi(CREDS, transport).pair(pin, "x")[0])
             self.assertIsNotNone(validate_pin(pin))
         self.assertEqual(transport.requests, [])
+
+    def test_cancel_pending_deletes_every_waiting_request(self):
+        transport = FakeTransport()
+        ok, message = SunshineApi(CREDS, transport).cancel_pending()
+        self.assertTrue(ok)
+        deletes = [json.loads(r["body"]) for r in transport.requests if r["method"] == "DELETE"]
+        self.assertEqual(deletes, [{"pairing_id": ID_OLD}, {"pairing_id": ID_NEW}])
+        self.assertIn("Cancelled 2", message)
+
+    def test_cancel_pending_with_nothing_waiting(self):
+        transport = FakeTransport(get=(200, '{"pairings": []}'))
+        ok, message = SunshineApi(CREDS, transport).cancel_pending()
+        self.assertTrue(ok)
+        self.assertIn("No pairing", message)
+
+    def test_list_clients(self):
+        body = json.dumps({"named_certs": [
+            {"uuid": "u1", "name": "Laptop", "enabled": True},
+            {"uuid": "u2", "name": "", "enabled": False},
+            {"name": "no uuid"},
+        ], "status": True})
+        clients, problem = SunshineApi(CREDS, FakeTransport(clients=(200, body))).list_clients()
+        self.assertEqual(problem, "")
+        self.assertEqual(clients, [
+            {"uuid": "u1", "name": "Laptop", "enabled": True},
+            {"uuid": "u2", "name": "Unnamed device", "enabled": False},
+        ])
+
+    def test_list_clients_error(self):
+        clients, problem = SunshineApi(CREDS, FakeTransport(clients=(401, ""))).list_clients()
+        self.assertIsNone(clients)
+        self.assertIn("login", problem)
+
+    def test_unpair(self):
+        transport = FakeTransport(unpair=(200, '{"status": true}'))
+        self.assertTrue(SunshineApi(CREDS, transport).unpair("u1")[0])
+        self.assertEqual(json.loads(transport.requests[0]["body"]), {"uuid": "u1"})
+        self.assertFalse(SunshineApi(CREDS, FakeTransport(unpair=(200, '{"status": false}'))).unpair("u1")[0])
+        self.assertFalse(SunshineApi(CREDS, FakeTransport()).unpair("")[0])
 
 
 if __name__ == "__main__":

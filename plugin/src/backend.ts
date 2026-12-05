@@ -10,6 +10,7 @@ export interface HostStatus {
   install_progress: number;
   lan_ip: string;
   web_ui_url: string;
+  guests_connected: number;
 }
 
 export interface Credentials {
@@ -30,3 +31,17 @@ export interface ActionResult {
 export const downloadEngine = callable<[], HostStatus>("download_engine");
 export const setCredentials = callable<[username: string, password: string], ActionResult>("set_credentials");
 export const pairGuest = callable<[pin: string, name: string], ActionResult>("pair_guest");
+
+export interface PairedClient {
+  uuid: string;
+  name: string;
+  enabled: boolean;
+}
+
+export interface ClientsResult extends ActionResult {
+  clients: PairedClient[];
+}
+
+export const cancelPairing = callable<[], ActionResult>("cancel_pairing");
+export const listClients = callable<[], ClientsResult>("list_clients");
+export const unpairClient = callable<[uuid: string], ActionResult>("unpair_client");
