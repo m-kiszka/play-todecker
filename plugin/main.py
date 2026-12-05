@@ -81,7 +81,16 @@ class Plugin:
         return {"username": creds.username, "password": creds.password}
 
     async def set_credentials(self, username: str, password: str) -> dict:
-        return await self.host.set_credentials(username, password)
+        result = await self.host.set_credentials(username, password)
+        decky.logger.info("set_credentials(%s): %s", username, result)
+        return result
 
     async def pair_guest(self, pin: str, name: str) -> dict:
-        return await self.host.pair(pin, name)
+        decky.logger.info("pair_guest called (name=%r, pin length %d)", name, len(pin or ""))
+        try:
+            result = await self.host.pair(pin, name)
+        except Exception:
+            decky.logger.exception("pair_guest failed")
+            return {"ok": False, "message": "Pairing crashed, see the plugin log."}
+        decky.logger.info("pair_guest result: %s", result)
+        return result

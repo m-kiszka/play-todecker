@@ -1,5 +1,5 @@
 import { ButtonItem, Field, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
-import { definePlugin } from "@decky/api";
+import { definePlugin, toaster } from "@decky/api";
 import { useCallback, useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
 
@@ -54,6 +54,11 @@ function useHostStatus(): [HostStatus | null, (s: HostStatus) => void] {
   return [status, setStatus];
 }
 
+// The modal closes the Quick Access Menu, so results are also shown as a toast.
+function notify(result: ActionResult) {
+  toaster.toast({ title: result.ok ? "PlayTodecker" : "PlayTodecker: problem", body: result.message, duration: 8000 });
+}
+
 function ResultRow({ result }: { result: ActionResult | null }) {
   if (!result) return null;
   return (
@@ -82,7 +87,9 @@ function PairingSection() {
     setBusy(true);
     setResult(null);
     try {
-      setResult(await pairGuest(values.pin, values.name.trim() || "Guest"));
+      const r = await pairGuest(values.pin, values.name.trim() || "Guest");
+      setResult(r);
+      notify(r);
     } finally {
       setBusy(false);
     }
@@ -132,6 +139,7 @@ function LoginSection({ webUiUrl }: { webUiUrl: string }) {
     try {
       const r = await setCredentials(values.username.trim(), values.password);
       setResult(r);
+      notify(r);
       if (r.ok && creds) setCreds(await getCredentials());
     } finally {
       setBusy(false);
