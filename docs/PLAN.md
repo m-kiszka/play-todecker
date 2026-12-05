@@ -31,12 +31,15 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
 
 ## Stages (each ends with a test on the real Deck)
 
-1. **Skeleton + hosting start/stop.** Manual spike first: run the Sunshine AppImage as root on the Deck
+1. **Skeleton + hosting start/stop.** — DONE (passed on the Deck 2026-12-05: H.264 VAAPI 1080p60,
+   ~5.7 ms host processing, audio on both sides, both pads, full cleanup on stop). Manual spike first: run the Sunshine AppImage as root on the Deck
    with our config and connect from Moonlight in the LAN (picture, audio, gamepad, VAAPI).
    Then: plugin skeleton, binary download with SHA256 check, `sunshine.conf` management, own credentials,
    start/stop + supervision, Force Composite on/off, full cleanup on stop/unload. Tests for config
    management and the start/stop state machine.
-2. **Pairing and guest status.** PIN entry in QAM via the Sunshine API, recovery from a stuck pairing
+2. **Pairing and guest status.** PIN entry in QAM via the Sunshine API (DONE, pulled into stage 1:
+   Sunshine 2026.9 needs `pairing_id` from `GET /api/pin`), separate engine download button and
+   custom login (DONE). Remaining: recovery from a stuck pairing
    session (409), paired clients list + unpair, live status from the Sunshine log. Tests: API client, log parser.
 3. **Tailscale on the Deck.** Detect or ship, QR login in QAM, `100.x` address, direct vs DERP indicator.
    Tests: `tailscale status --json` parsing.
