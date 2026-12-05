@@ -115,23 +115,40 @@ class HostControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(conf["min_log_level"], "debug")
         self.assertEqual(conf["encoder"], "vaapi")
 
-    async def test_installs_engine_when_missing(self):
+    async def test_start_refuses_without_engine_and_does_not_download(self):
         self.installer.installed = False
         host = self.make()
         status = await host.start()
+        self.assertEqual(status["state"], host_mod.ERROR)
+        self.assertIn("Download Sunshine first", status["error"])
+        self.assertEqual(self.installer.install_calls, 0)
+        self.assertEqual(self.launcher.spawned, [])
+        self.assertEqual(self.runner.calls, [])
+
+    async def test_install_engine_downloads_and_returns_to_idle(self):
+        self.installer.installed = False
+        host = self.make()
+        status = await host.install_engine()
         self.assertEqual(self.installer.install_calls, 1)
-        self.assertEqual(status["state"], host_mod.RUNNING)
+        self.assertEqual(status["state"], host_mod.IDLE)
+        self.assertTrue(status["engine_installed"])
         self.assertEqual(status["install_progress"], 1.0)
+        self.assertEqual(self.launcher.spawned, [])
+        await host.install_engine()
+        self.assertEqual(self.installer.install_calls, 1)
+        self.assertEqual((await host.start())["state"], host_mod.RUNNING)
 
     async def test_install_failure_reports_error_and_changes_nothing(self):
         self.installer.installed = False
         self.installer.fail_with = EngineError("Download failed: offline")
         host = self.make()
-        status = await host.start()
+        status = await host.install_engine()
         self.assertEqual(status["state"], host_mod.ERROR)
         self.assertIn("offline", status["error"])
         self.assertEqual(self.launcher.spawned, [])
-        self.assertFalse(any("-set GAMESCOPE_COMPOSITE_FORCE 1" in c for c in self.runner.commands()))
+        self.assertEqual(self.runner.calls, [])
+        self.installer.fail_with = None
+        self.assertEqual((await host.install_engine())["state"], host_mod.IDLE)
 
     async def test_refuses_to_start_when_another_sunshine_runs(self):
         self.port_busy = True
@@ -183,6 +200,66 @@ class HostControllerTest(unittest.IsolatedAsyncioTestCase):
             self.launcher.processes[-1].crash(11)
             await self.settle()
         self.assertEqual(host.state, host_mod.RUNNING)
+
+    async def test_set_credentials_rejects_invalid_input(self):
+        host = self.make()
+        result = await host.set_credentials("deck", "12")
+        self.assertFalse(result["ok"])
+        self.assertIsNone(host.credentials())
+
+    async def test_set_credentials_while_idle_is_applied_on_next_start(self):
+        host = self.make()
+        await host.start()
+        await host.stop()
+        result = await host.set_credentials("marcin", "secret1")
+        self.assertTrue(result["ok"])
+        self.assertFalse(host.credentials().applied)
+        await host.start()
+        creds_calls = [c for c in self.runner.commands() if "--creds" in c]
+        self.assertEqual(len(creds_calls), 2)
+        self.assertTrue(creds_calls[-1].endswith("--creds marcin secret1"))
+        self.assertTrue(host.credentials().applied)
+
+    async def test_set_credentials_while_running_restarts_only_sunshine(self):
+        host = self.make()
+        await host.start()
+        first = self.launcher.processes[0]
+        composite_calls = sum("GAMESCOPE_COMPOSITE_FORCE" in c for c in self.runner.commands())
+        result = await host.set_credentials("marcin", "secret1")
+        await self.settle()
+        self.assertTrue(result["ok"], result["message"])
+        self.assertTrue(first.stopped)
+        self.assertEqual(len(self.launcher.spawned), 2)  # restarted once, not by the crash watcher
+        self.assertEqual(host.state, host_mod.RUNNING)
+        self.assertTrue(self.runner.commands()[-1].endswith("--creds marcin secret1"))
+        # Force Composite / audio untouched apart from the --creds call.
+        self.assertEqual(sum("GAMESCOPE_COMPOSITE_FORCE" in c for c in self.runner.commands()), composite_calls)
+        self.assertEqual(host.credentials().username, "marcin")
+        self.assertTrue(host.credentials().applied)
+
+    async def test_pair_requires_running_host(self):
+        result = await self.make().pair("1234", "Laptop")
+        self.assertFalse(result["ok"])
+        self.assertIn("Start hosting", result["message"])
+
+    async def test_pair_uses_stored_credentials(self):
+        seen = {}
+
+        class FakeApi:
+            def __init__(self, creds):
+                seen["creds"] = creds
+
+            def pair(self, pin, name):
+                seen["args"] = (pin, name)
+                return True, "Paired."
+
+        host = self.make()
+        host._api_factory = FakeApi
+        await host.start()
+        result = await host.pair(" 1234 ", "Laptop")
+        self.assertEqual(result, {"ok": True, "message": "Paired."})
+        self.assertEqual(seen["args"], ("1234", "Laptop"))
+        self.assertEqual(seen["creds"].username, host.credentials().username)
 
     async def test_stop_after_error_returns_to_idle(self):
         self.port_busy = True

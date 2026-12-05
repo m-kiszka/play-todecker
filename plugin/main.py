@@ -60,8 +60,13 @@ class Plugin:
     async def get_status(self) -> dict:
         return self.host.status()
 
+    async def download_engine(self) -> dict:
+        # ~40 MB download: run it in the background and let the UI poll get_status for progress.
+        self._install_task = asyncio.ensure_future(self.host.install_engine())
+        await asyncio.sleep(0)
+        return self.host.status()
+
     async def start_hosting(self) -> dict:
-        # The first start downloads ~40 MB; run it in the background and let the UI poll get_status.
         self._start_task = asyncio.ensure_future(self.host.start())
         await asyncio.sleep(0)
         return self.host.status()
@@ -74,3 +79,9 @@ class Plugin:
         if creds is None:
             return {"username": "", "password": ""}
         return {"username": creds.username, "password": creds.password}
+
+    async def set_credentials(self, username: str, password: str) -> dict:
+        return await self.host.set_credentials(username, password)
+
+    async def pair_guest(self, pin: str, name: str) -> dict:
+        return await self.host.pair(pin, name)

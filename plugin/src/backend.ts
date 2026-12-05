@@ -21,3 +21,12 @@ export const getStatus = callable<[], HostStatus>("get_status");
 export const startHosting = callable<[], HostStatus>("start_hosting");
 export const stopHosting = callable<[], HostStatus>("stop_hosting");
 export const getCredentials = callable<[], Credentials>("get_credentials");
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+}
+
+export const downloadEngine = callable<[], HostStatus>("download_engine");
+export const setCredentials = callable<[username: string, password: string], ActionResult>("set_credentials");
+export const pairGuest = callable<[pin: string, name: string], ActionResult>("pair_guest");

@@ -7,7 +7,7 @@ import logging
 import os
 import socket
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Awaitable, Callable, Dict, List, Optional
 
 from . import credentials as creds_mod
@@ -15,6 +15,7 @@ from . import sunshine_config
 from .audio import AudioGuard
 from .composite import CompositeForcer
 from .engine import EngineInstaller
+from .sunshine_api import SunshineApi
 from .system import Launcher, ProcessHandle, Runner, clean_env
 
 IDLE = "idle"
@@ -87,6 +88,7 @@ class HostController:
         is_port_in_use: Callable[[], bool] = port_in_use,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
+        api_factory: Callable[[creds_mod.Credentials], SunshineApi] = SunshineApi,
     ) -> None:
         self._installer = installer
         self._runner = runner
@@ -99,6 +101,7 @@ class HostController:
         self._is_port_in_use = is_port_in_use
         self._sleep = sleep
         self._clock = clock
+        self._api_factory = api_factory
 
         self.state = IDLE
         self.error = ""
@@ -126,11 +129,31 @@ class HostController:
     def credentials(self) -> Optional[creds_mod.Credentials]:
         return creds_mod.load(self._paths.credentials_file)
 
+    async def install_engine(self) -> Dict[str, object]:
+        """Download and unpack Sunshine (separate from starting, so the user decides when ~40 MB is fetched)."""
+        async with self._lock:
+            if self.state not in (IDLE, ERROR) or self._installer.is_installed():
+                return self.status()
+            self.error = ""
+            self.state = INSTALLING
+            self.install_progress = 0.0
+            try:
+                await self._installer.install(self._on_progress)
+                self.install_progress = 1.0
+                self.state = IDLE
+            except Exception as exc:
+                log.exception("Installing Sunshine failed")
+                self._set_error(str(exc) or exc.__class__.__name__)
+            return self.status()
+
     async def start(self) -> Dict[str, object]:
         async with self._lock:
             if self.state in (RUNNING, STARTING, INSTALLING):
                 return self.status()
             self.error = ""
+            if not self._installer.is_installed():
+                self._set_error("Download Sunshine first.")
+                return self.status()
             try:
                 await self._start_locked()
             except Exception as exc:  # report any failure to the UI and leave the Deck clean
@@ -149,6 +172,40 @@ class HostController:
             self.error = ""
             return self.status()
 
+    async def set_credentials(self, username: str, password: str) -> Dict[str, object]:
+        """Store a new web UI login; applied right away when Sunshine runs, otherwise on the next start."""
+        username, password = (username or "").strip(), password or ""
+        error = creds_mod.validate(username, password)
+        if error:
+            return {"ok": False, "message": error}
+        async with self._lock:
+            creds_mod.save(self._paths.credentials_file, creds_mod.Credentials(username, password, applied=False))
+            if self.state != RUNNING:
+                return {"ok": True, "message": "Saved. Used when hosting starts."}
+            try:
+                # Sunshine reads credentials only at startup: restart just the process,
+                # keeping Force Composite and the audio sink as they are.
+                await self._stop_process()
+                await self._ensure_credentials()
+                self._crash_times = []
+                await self._spawn()
+            except Exception as exc:
+                log.exception("Applying credentials failed")
+                await self._cleanup()
+                self._set_error(f"Could not apply the new login: {exc}")
+                return {"ok": False, "message": self.error}
+            return {"ok": True, "message": "Saved and applied (Sunshine restarted)."}
+
+    async def pair(self, pin: str, device_name: str) -> Dict[str, object]:
+        """Enter the PIN Moonlight shows on the guest's PC."""
+        if self.state != RUNNING:
+            return {"ok": False, "message": "Start hosting first."}
+        creds = self.credentials()
+        if creds is None:
+            return {"ok": False, "message": "No login stored. Restart hosting."}
+        ok, message = await asyncio.to_thread(self._api_factory(creds).pair, (pin or "").strip(), device_name)
+        return {"ok": ok, "message": message}
+
     # ------------------------------------------------------------------ internals
 
     async def _start_locked(self) -> None:
@@ -156,12 +213,6 @@ class HostController:
             raise RuntimeError(
                 "Another Sunshine is already running (for example the Decky Sunshine plugin). Stop it first."
             )
-
-        if not self._installer.is_installed():
-            self.state = INSTALLING
-            self.install_progress = 0.0
-            await self._installer.install(self._on_progress)  # raises EngineError on failure
-            self.install_progress = 1.0
 
         self.state = STARTING
         self._lan_ip = self._get_lan_ip()
@@ -188,7 +239,7 @@ class HostController:
 
     async def _ensure_credentials(self) -> None:
         creds = creds_mod.load(self._paths.credentials_file)
-        if creds is not None and os.path.exists(self._paths.state_file):
+        if creds is not None and creds.applied and os.path.exists(self._paths.state_file):
             return
         creds = creds or creds_mod.generate()
         os.makedirs(self._paths.sunshine_dir, exist_ok=True)
@@ -199,7 +250,7 @@ class HostController:
         )
         if not result.ok:
             raise RuntimeError(f"Could not set Sunshine credentials: {result.stderr.strip()[-300:]}")
-        creds_mod.save(self._paths.credentials_file, creds)
+        creds_mod.save(self._paths.credentials_file, replace(creds, applied=True))
 
     def _write_config(self) -> None:
         os.makedirs(self._paths.sunshine_dir, exist_ok=True)
@@ -244,18 +295,27 @@ class HostController:
             await self._cleanup(stop_process=False)
             self._set_error(f"Could not restart Sunshine: {exc}")
 
-    async def _cleanup(self, stop_process: bool = True) -> None:
-        """Leave Game Mode exactly as we found it. Safe to call more than once."""
+    async def _stop_process(self) -> None:
         monitor, self._monitor = self._monitor, None
         current = asyncio.current_task()
         if monitor is not None and monitor is not current and not monitor.done():
             monitor.cancel()
         proc, self._proc = self._proc, None
-        if stop_process and proc is not None:
+        if proc is not None:
             try:
                 await proc.stop()
             except Exception:
                 log.exception("Stopping Sunshine failed")
+
+    async def _cleanup(self, stop_process: bool = True) -> None:
+        """Leave Game Mode exactly as we found it. Safe to call more than once."""
+        if stop_process:
+            await self._stop_process()
+        else:
+            monitor, self._monitor = self._monitor, None
+            if monitor is not None and monitor is not asyncio.current_task() and not monitor.done():
+                monitor.cancel()
+            self._proc = None
         for step in (self._composite.restore, self._audio.restore):
             try:
                 await step()

@@ -118,10 +118,30 @@ class CredentialsTest(unittest.TestCase):
             if sys.platform != "win32":
                 self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
 
-    def test_generated_password_is_long_and_random(self):
-        a, b = credentials.generate(), credentials.generate()
-        self.assertGreaterEqual(len(a.password), 20)
-        self.assertNotEqual(a.password, b.password)
+    def test_generated_password_is_eight_digits(self):
+        passwords = {credentials.generate().password for _ in range(20)}
+        for pw in passwords:
+            self.assertRegex(pw, r"^\d{8}$")
+        self.assertGreater(len(passwords), 1)
+        self.assertEqual(credentials.generate().username, "deck")
+
+    def test_applied_flag_round_trips_and_defaults_to_true_for_old_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "c.json")
+            credentials.save(path, credentials.Credentials("u", "pass", applied=False))
+            self.assertFalse(credentials.load(path).applied)
+            with open(path, "w") as fh:
+                fh.write('{"username": "u", "password": "pass"}')
+            self.assertTrue(credentials.load(path).applied)
+
+    def test_validate(self):
+        self.assertIsNone(credentials.validate("deck", "1234"))
+        self.assertIsNone(credentials.validate("my.name_1-x", "p" * 64))
+        self.assertIsNotNone(credentials.validate("", "1234"))
+        self.assertIsNotNone(credentials.validate("bad name", "1234"))
+        self.assertIsNotNone(credentials.validate("deck", "123"))
+        self.assertIsNotNone(credentials.validate("deck", "p" * 65))
+        self.assertIsNotNone(credentials.validate("deck", "has space"))
 
     def test_load_missing_or_corrupt_returns_none(self):
         with tempfile.TemporaryDirectory() as tmp:
