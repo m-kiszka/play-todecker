@@ -12,6 +12,20 @@ from playtodecker.composite import CompositeForcer
 from playtodecker.engine import EngineInstaller
 from playtodecker.host import HostController, HostPaths
 from playtodecker.system import SubprocessLauncher, SubprocessRunner
+from playtodecker.tailscale import TailscaleInstaller, TailscaleManager, TailscalePaths
+
+
+def _build_tailscale() -> TailscaleManager:
+    runtime = decky.DECKY_PLUGIN_RUNTIME_DIR
+    return TailscaleManager(
+        installer=TailscaleInstaller(os.path.join(runtime, "engine")),
+        runner=SubprocessRunner(),
+        launcher=SubprocessLauncher(),
+        paths=TailscalePaths(
+            state_dir=os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "tailscale"),
+            run_dir=os.path.join(runtime, "tailscale-run"),
+        ),
+    )
 
 
 def _build_controller() -> HostController:
@@ -38,22 +52,33 @@ def _build_controller() -> HostController:
 
 class Plugin:
     host: HostController
+    tailscale: TailscaleManager
 
     async def _main(self):
         self.host = _build_controller()
+        self.tailscale = _build_tailscale()
         decky.logger.info("PlayTodecker loaded")
 
     async def _unload(self):
         # Never leave Sunshine running or gamescope forced into composition after the plugin goes away.
-        if getattr(self, "host", None) is not None:
-            await self.host.stop()
+        await self._stop_all()
         decky.logger.info("PlayTodecker unloaded")
 
     async def _uninstall(self):
-        if getattr(self, "host", None) is not None:
-            await self.host.stop()
+        await self._stop_all()
         shutil.rmtree(os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "engine"), ignore_errors=True)
         decky.logger.info("PlayTodecker uninstalled; engine removed")
+
+    async def _stop_all(self):
+        if getattr(self, "host", None) is not None:
+            await self.host.stop()
+        if getattr(self, "tailscale", None) is not None:
+            await self.tailscale.stop()
+
+    async def _start_all(self):
+        status = await self.host.start()
+        if status.get("state") == "running":
+            await self.tailscale.start()
 
     # ---- methods callable from the frontend -------------------------------------------
 
@@ -67,11 +92,12 @@ class Plugin:
         return self.host.status()
 
     async def start_hosting(self) -> dict:
-        self._start_task = asyncio.ensure_future(self.host.start())
+        self._start_task = asyncio.ensure_future(self._start_all())
         await asyncio.sleep(0)
         return self.host.status()
 
     async def stop_hosting(self) -> dict:
+        await self.tailscale.stop()
         return await self.host.stop()
 
     async def get_credentials(self) -> dict:
@@ -106,4 +132,22 @@ class Plugin:
     async def unpair_client(self, uuid: str) -> dict:
         result = await self.host.unpair(uuid)
         decky.logger.info("unpair_client(%s): %s", uuid, result)
+        return result
+
+    async def get_tailscale_status(self) -> dict:
+        return await self.tailscale.status()
+
+    async def download_tailscale(self) -> dict:
+        self._ts_install_task = asyncio.ensure_future(self.tailscale.install())
+        await asyncio.sleep(0)
+        return await self.tailscale.status()
+
+    async def tailscale_login(self) -> dict:
+        result = await self.tailscale.login()
+        decky.logger.info("tailscale_login: %s", result)
+        return result
+
+    async def tailscale_logout(self) -> dict:
+        result = await self.tailscale.logout()
+        decky.logger.info("tailscale_logout: %s", result)
         return result

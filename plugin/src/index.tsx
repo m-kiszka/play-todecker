@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
 
 import { askConfirm, askForm } from "./FormModal";
+import { TailscaleSection } from "./TailscaleSection";
 import {
   ActionResult,
   Credentials,
@@ -354,6 +355,8 @@ function Content() {
           <DevicesSection version={devicesVersion} />
         </>
       )}
+
+      <TailscaleSection hosting={status.state === "running"} />
 
       <LoginSection webUiUrl={status.state === "running" ? status.web_ui_url : ""} />
 

@@ -45,3 +45,34 @@ export interface ClientsResult extends ActionResult {
 export const cancelPairing = callable<[], ActionResult>("cancel_pairing");
 export const listClients = callable<[], ClientsResult>("list_clients");
 export const unpairClient = callable<[uuid: string], ActionResult>("unpair_client");
+
+export type PeerConnection = "direct" | "peer-relay" | "relay" | "idle";
+
+export interface TailscalePeer {
+  name: string;
+  connection: PeerConnection;
+  address: string;
+  relay: string;
+  active: boolean;
+}
+
+export interface TailscaleStatus {
+  mode: "system" | "managed";
+  installed: boolean;
+  version: string;
+  installing: boolean;
+  install_progress: number;
+  running: boolean;
+  backend_state: string;
+  ipv4: string;
+  dns_name: string;
+  peers: TailscalePeer[];
+  login_url: string;
+  login_qr: string;
+  error: string;
+}
+
+export const getTailscaleStatus = callable<[], TailscaleStatus>("get_tailscale_status");
+export const downloadTailscale = callable<[], TailscaleStatus>("download_tailscale");
+export const tailscaleLogin = callable<[], ActionResult>("tailscale_login");
+export const tailscaleLogout = callable<[], ActionResult>("tailscale_logout");
