@@ -14,10 +14,10 @@ import {
 const POLL_MS = 2000;
 
 const CONNECTION_LABEL: Record<PeerConnection, string> = {
-  direct: "Direct: good for streaming",
-  "peer-relay": "Through a peer relay: may stutter",
-  relay: "Through a Tailscale relay (DERP): too slow for streaming",
-  idle: "Online, no traffic yet",
+  direct: "Direct: good quality",
+  "peer-relay": "Peer relay: may stutter",
+  relay: "Relay: poor quality",
+  idle: "Online, idle",
 };
 
 const STATE_LABEL: Record<string, string> = {
