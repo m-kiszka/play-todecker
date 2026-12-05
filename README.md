@@ -26,6 +26,14 @@ python scripts/deploy.py <deck-ip>      # copy to ~/homebrew/plugins/PlayTodecke
 
 Backend tests only: `cd plugin && python -m unittest discover -s tests`.
 
+Guest side (Go 1.27+, `winget install GoLang.Go`):
+
+```bash
+cd guest
+go test ./...
+go build -o bin/ptd-tunnel.exe ./cmd/ptd-tunnel   # stage 4a spike: tsnet tunnel for Moonlight
+```
+
 ## License
 
 PlayTodecker's own code is released under the [MIT License](LICENSE).
