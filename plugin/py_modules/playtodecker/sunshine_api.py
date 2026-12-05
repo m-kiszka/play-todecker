@@ -102,7 +102,10 @@ class SunshineApi:
             return False, self._http_problem(status, data)
         if data.get("status") in (True, "true"):
             return True, "Paired. The guest can now start the stream."
-        return False, "Pairing failed: check the PIN and that Moonlight is still showing it."
+        return False, (
+            "Pairing failed: check the PIN and that Moonlight is still showing it. "
+            "If this device was paired before, remove it from Paired devices and try again."
+        )
 
     def cancel_pending(self) -> Tuple[bool, str]:
         """Drop every pairing request waiting for a PIN (fixes Moonlight's error 409)."""

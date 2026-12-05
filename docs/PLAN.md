@@ -41,7 +41,9 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    Sunshine 2026.9 needs `pairing_id` from `GET /api/pin`), separate engine download button and
    custom login (DONE). Then DONE on the Deck 2026-12-05: recovery from a stuck pairing
    session (409), paired clients list + unpair, live status from the Sunshine log. Tests: API client, log parser.
-3. **Tailscale on the Deck.** Detect or ship, QR login in QAM, `100.x` address, direct vs DERP indicator.
+3. **Tailscale on the Deck.** — DONE (passed on the Deck 2026-12-05: system deck-tailscale reused read-only;
+   managed download + QR/code login + start/stop with hosting; leftover processes from a plugin restart
+   are stopped on start. Still to see in a real session: the friend's peer shows "Direct"). Detect or ship, QR login in QAM, `100.x` address, direct vs DERP indicator.
    Tests: `tailscale status --json` parsing.
 4. **Guest app.** Invite links (Tailscale OAuth client on the host account, ACL limiting guests to
    Moonlight ports on the Deck), `tsnet` port forwarding, bundled Moonlight. Measure added latency.
