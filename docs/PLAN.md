@@ -73,4 +73,5 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
      with a public IP - Sunshine UPnP opens the ports while hosting, invite = public IP + PIN.
      UPnP mapping verified on the dev router 2026-12-06.
 5. **Polish.** Sleep/resume and Game/Desktop Mode switches, host bitrate cap, README for host and guest,
-   GitHub Actions release zip.
+   GitHub Actions release zip. Guest: keep the portable Moonlight's settings (pairing) in %AppData% so replacing
+   the app folder on update does not lose the pairing.
