@@ -237,6 +237,42 @@ class HostControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(host.credentials().username, "marcin")
         self.assertTrue(host.credentials().applied)
 
+    def conf(self):
+        with open(self.paths.conf_file, encoding="utf-8") as fh:
+            return fh.read()
+
+    async def test_max_bitrate_defaults_to_no_cap(self):
+        host = self.make()
+        self.assertEqual(host.status()["max_bitrate_mbps"], 0)
+        await host.start()
+        self.assertIn("max_bitrate = 0", self.conf().splitlines())
+
+    async def test_set_max_bitrate_while_idle_is_used_on_start(self):
+        host = self.make()
+        result = await host.set_max_bitrate(10)
+        self.assertTrue(result["ok"])
+        self.assertEqual(host.status()["max_bitrate_mbps"], 10)
+        await host.start()
+        self.assertIn("max_bitrate = 10000", self.conf().splitlines())
+
+    async def test_set_max_bitrate_while_running_restarts_sunshine_with_new_config(self):
+        host = self.make()
+        await host.start()
+        first = self.launcher.processes[0]
+        result = await host.set_max_bitrate(20)
+        await self.settle()
+        self.assertTrue(result["ok"], result["message"])
+        self.assertTrue(first.stopped)
+        self.assertEqual(len(self.launcher.spawned), 2)
+        self.assertEqual(host.state, host_mod.RUNNING)
+        self.assertIn("max_bitrate = 20000", self.conf().splitlines())
+
+    async def test_set_max_bitrate_rejects_unknown_values(self):
+        host = self.make()
+        self.assertFalse((await host.set_max_bitrate(7))["ok"])
+        self.assertFalse((await host.set_max_bitrate("x"))["ok"])
+        self.assertEqual(host.max_bitrate_mbps(), 0)
+
     async def test_pair_requires_running_host(self):
         result = await self.make().pair("1234", "Laptop")
         self.assertFalse(result["ok"])

@@ -1,4 +1,4 @@
-import { ButtonItem, Field, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
+import { ButtonItem, DropdownItem, Field, PanelSection, PanelSectionRow, staticClasses } from "@decky/ui";
 import { definePlugin, toaster } from "@decky/api";
 import { useCallback, useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
@@ -19,6 +19,7 @@ import {
   listClients,
   pairGuest,
   setCredentials,
+  setMaxBitrate,
   startHosting,
   stopHosting,
   unpairClient,
@@ -305,6 +306,25 @@ function Content() {
     );
   }
 
+  const changeBitrate = async (mbps: number) => {
+    if (mbps === status.max_bitrate_mbps) return;
+    if (status.state === "running" && status.guests_connected > 0) {
+      const yes = await askConfirm(
+        "Change max bitrate?",
+        "Sunshine restarts to apply it, so your friend's stream reconnects.",
+        "Change",
+      );
+      if (!yes) return;
+    }
+    setBusy(true);
+    try {
+      notify(await setMaxBitrate(mbps));
+      setStatus(await getStatus());
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const isActive = ["starting", "running"].includes(status.state);
   const isTransitioning = ["installing", "starting", "stopping"].includes(status.state);
   const stateText =
@@ -349,6 +369,19 @@ function Content() {
             </Field>
           </PanelSectionRow>
         )}
+        <PanelSectionRow>
+          <DropdownItem
+            label="Max bitrate"
+            description="Keep it below your upload speed when your friend plays over the internet."
+            disabled={busy || isTransitioning}
+            rgOptions={status.bitrate_choices_mbps.map((mbps) => ({
+              data: mbps,
+              label: mbps === 0 ? "No limit" : `${mbps} Mbps`,
+            }))}
+            selectedOption={status.max_bitrate_mbps}
+            onChange={(option) => changeBitrate(option.data as number)}
+          />
+        </PanelSectionRow>
         {status.error && (
           <PanelSectionRow>
             <Field label="Problem" description={status.error} />

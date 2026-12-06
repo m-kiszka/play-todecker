@@ -11,6 +11,8 @@ export interface HostStatus {
   lan_ip: string;
   web_ui_url: string;
   guests_connected: number;
+  max_bitrate_mbps: number; // 0 = no cap
+  bitrate_choices_mbps: number[];
 }
 
 export interface Credentials {
@@ -29,6 +31,7 @@ export interface ActionResult {
 }
 
 export const downloadEngine = callable<[], HostStatus>("download_engine");
+export const setMaxBitrate = callable<[mbps: number], ActionResult>("set_max_bitrate");
 export const setCredentials = callable<[username: string, password: string], ActionResult>("set_credentials");
 export const pairGuest = callable<[pin: string, name: string], ActionResult>("pair_guest");
 

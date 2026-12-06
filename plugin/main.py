@@ -131,6 +131,11 @@ class Plugin:
             return {"username": "", "password": ""}
         return {"username": creds.username, "password": creds.password}
 
+    async def set_max_bitrate(self, mbps: int) -> dict:
+        result = await self.host.set_max_bitrate(mbps)
+        decky.logger.info("set_max_bitrate(%s): %s", mbps, result)
+        return result
+
     async def set_credentials(self, username: str, password: str) -> dict:
         result = await self.host.set_credentials(username, password)
         decky.logger.info("set_credentials(%s): %s", username, result)

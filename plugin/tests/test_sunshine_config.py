@@ -15,6 +15,10 @@ class ManagedSettingsTest(unittest.TestCase):
         self.assertEqual(s["av1_mode"], "1")
         self.assertEqual(s["file_apps"], "/x/apps.json")
         self.assertNotIn("csrf_allowed_origins", s)
+        self.assertEqual(s["max_bitrate"], "0")  # no cap by default
+
+    def test_max_bitrate_is_written_in_kbps(self):
+        self.assertEqual(sc.managed_settings("a", (), 15)["max_bitrate"], "15000")
 
     def test_origins_are_comma_separated_sorted_and_deduplicated(self):
         s = sc.managed_settings("a", ["https://b:47990", "https://a:47990", "https://b:47990", ""])

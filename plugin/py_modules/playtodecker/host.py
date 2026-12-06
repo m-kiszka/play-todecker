@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import socket
@@ -31,6 +32,9 @@ MAX_RESTARTS = 3
 RESTART_WINDOW_SECONDS = 60.0
 RESTART_DELAY_SECONDS = 2.0
 
+# Choices offered in the Quick Access Menu; 0 = no cap (Moonlight's own setting decides).
+BITRATE_CHOICES_MBPS = (0, 5, 10, 15, 20, 30)
+
 log = logging.getLogger("playtodecker")
 
 
@@ -51,6 +55,11 @@ class HostPaths:
     @property
     def apps_file(self) -> str:
         return os.path.join(self.sunshine_dir, "apps.json")
+
+    @property
+    def settings_file(self) -> str:
+        """Plugin-side hosting options (next to the stored login)."""
+        return os.path.join(os.path.dirname(self.credentials_file), "host-settings.json")
 
     @property
     def state_file(self) -> str:
@@ -129,7 +138,42 @@ class HostController:
             "lan_ip": ip,
             "web_ui_url": f"https://{ip}:{sunshine_config.WEB_UI_PORT}" if ip else "",
             "guests_connected": self._guests.poll() if self.state == RUNNING else 0,
+            "max_bitrate_mbps": self.max_bitrate_mbps(),
+            "bitrate_choices_mbps": list(BITRATE_CHOICES_MBPS),
         }
+
+    def _load_settings(self) -> Dict[str, object]:
+        try:
+            with open(self._paths.settings_file, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def max_bitrate_mbps(self) -> int:
+        value = self._load_settings().get("max_bitrate_mbps", 0)
+        return value if value in BITRATE_CHOICES_MBPS else 0
+
+    async def set_max_bitrate(self, mbps: int) -> Dict[str, object]:
+        """Cap the stream bitrate; applied right away when Sunshine runs (restarts it), otherwise on start."""
+        try:
+            mbps = int(mbps)
+        except (TypeError, ValueError):
+            mbps = -1
+        if mbps not in BITRATE_CHOICES_MBPS:
+            return {"ok": False, "message": "Unsupported bitrate."}
+        async with self._lock:
+            data = self._load_settings()
+            data["max_bitrate_mbps"] = mbps
+            os.makedirs(os.path.dirname(self._paths.settings_file), exist_ok=True)
+            with open(self._paths.settings_file, "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+            if self.state != RUNNING:
+                return {"ok": True, "message": "Saved. Used when hosting starts."}
+            error = await self._restart_sunshine_locked(write_config=True)
+            if error:
+                return {"ok": False, "message": error}
+            return {"ok": True, "message": "Saved and applied (Sunshine restarted, a running stream reconnects)."}
 
     def credentials(self) -> Optional[creds_mod.Credentials]:
         return creds_mod.load(self._paths.credentials_file)
@@ -187,19 +231,27 @@ class HostController:
             creds_mod.save(self._paths.credentials_file, creds_mod.Credentials(username, password, applied=False))
             if self.state != RUNNING:
                 return {"ok": True, "message": "Saved. Used when hosting starts."}
-            try:
-                # Sunshine reads credentials only at startup: restart just the process,
-                # keeping Force Composite and the audio sink as they are.
-                await self._stop_process()
-                await self._ensure_credentials()
-                self._crash_times = []
-                await self._spawn()
-            except Exception as exc:
-                log.exception("Applying credentials failed")
-                await self._cleanup()
-                self._set_error(f"Could not apply the new login: {exc}")
-                return {"ok": False, "message": self.error}
+            # Sunshine reads credentials only at startup.
+            error = await self._restart_sunshine_locked(write_config=False)
+            if error:
+                return {"ok": False, "message": error}
             return {"ok": True, "message": "Saved and applied (Sunshine restarted)."}
+
+    async def _restart_sunshine_locked(self, write_config: bool) -> str:
+        """Restart only the Sunshine process, keeping Force Composite and the audio sink. Returns an error or ""."""
+        try:
+            await self._stop_process()
+            await self._ensure_credentials()
+            if write_config:
+                self._write_config()
+            self._crash_times = []
+            await self._spawn()
+        except Exception as exc:
+            log.exception("Restarting Sunshine failed")
+            await self._cleanup()
+            self._set_error(f"Could not restart Sunshine: {exc}")
+            return self.error
+        return ""
 
     def _api(self) -> Optional[SunshineApi]:
         creds = self.credentials()
@@ -299,7 +351,7 @@ class HostController:
         except OSError:
             existing = ""
         managed = sunshine_config.managed_settings(
-            self._paths.apps_file, sunshine_config.web_ui_origins(self._lan_ip)
+            self._paths.apps_file, sunshine_config.web_ui_origins(self._lan_ip), self.max_bitrate_mbps()
         )
         with open(self._paths.conf_file, "w", encoding="utf-8") as fh:
             fh.write(sunshine_config.merge(existing, managed))
