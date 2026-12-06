@@ -62,8 +62,8 @@ func Pair(ctx context.Context, exe, host, pin string) error {
 
 // Stream starts `Moonlight.exe stream <host> Desktop` and returns once Moonlight exits.
 func Stream(ctx context.Context, exe, host string) error {
-	cmd := exec.CommandContext(ctx, exe, "stream", host, App)
-	return cmd.Run()
+	// Not tied to ctx: killing Moonlight (e.g. when our window closes) loses its unsaved settings and pairing.
+	return exec.Command(exe, "stream", host, App).Run()
 }
 
 // Open shows Moonlight's own window (settings, gamepad mapping).
