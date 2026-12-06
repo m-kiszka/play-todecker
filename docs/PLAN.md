@@ -66,9 +66,9 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
      "ask for a new invite"), `scripts/build_guest.py` packages it with the pinned Moonlight portable 6.2.0.
      Moonlight's CLI `pair` waits for OK on its result dialog and always exits 0: the window stays visible
      and `Moonlight.exe list <host>` (exit 0 only when paired) verifies the result.
-   - Follow-ups: stale Sunshine pairings still block re-pairing (remove them automatically, e.g. on
-     "Remove" of a guest or before auto-approving a new invite); shorter invites (magic-wormhole style
-     code such as `7-guitar-revenge` instead of the long link, proposed, not decided).
+   - Stale Sunshine pairings block re-pairing ("Not authorized" in Moonlight): auto-pairing now names the
+     Sunshine device after the guest's Tailscale name and removes older pairings with that name first;
+     "Remove" of a guest also unpairs it. Short codes via magic-wormhole: rejected, invites stay link + QR.
    - Possible later alternative (remembered, not planned yet): direct mode without Tailscale for hosts
      with a public IP - Sunshine UPnP opens the ports while hosting, invite = public IP + PIN.
      UPnP mapping verified on the dev router 2026-12-06.

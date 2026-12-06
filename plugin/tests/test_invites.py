@@ -105,6 +105,16 @@ class FakeSunshine:
         self.pending = []
         self.answers = []
         self.result = (True, "Paired.")
+        self.clients = []
+        self.unpaired = []
+
+    def list_clients(self):
+        return list(self.clients), ""
+
+    def unpair(self, uuid):
+        self.unpaired.append(uuid)
+        self.clients = [c for c in self.clients if c["uuid"] != uuid]
+        return True, "Device removed."
 
     def pending_pairings(self):
         return self.pending, ""
@@ -197,13 +207,18 @@ class InviteManagerTest(unittest.IsolatedAsyncioTestCase):
         tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
         await self.mgr.create_invite()
         pin = self.store.load()[0].pin
-        self.ts.st["guests"] = [{"id": "nG1", "ips": ["100.123.153.48"], "online": True}]
+        self.ts.st["guests"] = [{"id": "nG1", "name": "ptd-guest-v16", "ips": ["100.123.153.48"], "online": True}]
         self.host.sunshine.pending = [
             {"id": "a" * 32, "address": "192.168.31.66"},  # LAN device paired by hand: not ours
             {"id": "b" * 32, "address": "::ffff:100.123.153.48"},
         ]
+        self.host.sunshine.clients = [
+            {"uuid": "OLD", "name": "ptd-guest-v16", "enabled": True},  # stale pairing of the same PC
+            {"uuid": "TV", "name": "Living room", "enabled": True},
+        ]
         self.assertTrue(await self.mgr.approve_pending())
-        self.assertEqual(self.host.sunshine.answers, [("b" * 32, pin, "Guest")])
+        self.assertEqual(self.host.sunshine.answers, [("b" * 32, pin, "ptd-guest-v16")])
+        self.assertEqual(self.host.sunshine.unpaired, ["OLD"])
         self.assertEqual(self.store.load(), [])  # invite consumed
         self.assertIn("paired", self.mgr.last_event)
         self.assertFalse(await self.mgr.approve_pending())  # nothing open any more
@@ -223,10 +238,21 @@ class InviteManagerTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await self.mgr.approve_pending())
         self.assertEqual(self.host.sunshine.answers, [])
 
-    async def test_remove_guest(self):
+    async def test_remove_guest_also_unpairs_it(self):
         tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
+        self.ts.st["guests"] = [{"id": "nG1", "name": "ptd-guest-v16", "ips": ["100.123.153.48"], "online": True}]
+        self.host.sunshine.clients = [
+            {"uuid": "G", "name": "ptd-guest-v16", "enabled": True},
+            {"uuid": "TV", "name": "Living room", "enabled": True},
+        ]
         self.assertTrue((await self.mgr.remove_guest("nG1"))["ok"])
         self.assertTrue(self.transport.calls[-1][1].endswith("/device/nG1"))
+        self.assertEqual(self.host.sunshine.unpaired, ["G"])
+
+    async def test_remove_guest_while_not_hosting(self):
+        tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
+        self.host.running = False
+        self.assertTrue((await self.mgr.remove_guest("nG1"))["ok"])
 
 
 class SetupServerTest(unittest.IsolatedAsyncioTestCase):

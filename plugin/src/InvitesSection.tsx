@@ -104,7 +104,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
     async (g: GuestDevice) => {
       const yes = await askConfirm(
         "Remove guest?",
-        `"${g.name}" will be removed from your Tailscale network and needs a new invite to play again.`,
+        `"${g.name}" will be removed from your Tailscale network and unpaired, and needs a new invite to play again.`,
         "Remove",
       );
       if (yes) await act(() => removeGuest(g.id), true);

@@ -50,6 +50,19 @@ def build_link(auth_key: str, host_ip: str, pin: str, deck_name: str) -> str:
     return f"{LINK_SCHEME}://join?{query}"
 
 
+def unpair_named(sunshine, name: str) -> int:
+    """Remove Sunshine's paired devices called name; returns how many were removed."""
+    clients, _problem = sunshine.list_clients()
+    removed = 0
+    for client in clients or []:
+        if client.get("name") == name:
+            ok, _message = sunshine.unpair(client["uuid"])
+            removed += ok
+            if ok:
+                log.info("Removed old pairing of %s", name)
+    return removed
+
+
 def normalize_ip(address: str) -> str:
     address = (address or "").strip()
     if address.startswith("::ffff:"):
@@ -237,10 +250,15 @@ class InviteManager:
             return {"ok": False, "message": "Set up Tailscale API access first."}
         if not device_id:
             return {"ok": False, "message": "No guest selected."}
+        ts = await self._tailscale.status()
+        name = next((g.get("name", "") for g in ts.get("guests", []) if g.get("id") == device_id), "")
         try:
             await asyncio.to_thread(api.delete_device, device_id)
         except TailscaleApiError as exc:
             return {"ok": False, "message": str(exc)}
+        sunshine = self._host.sunshine_api()
+        if name and sunshine is not None:
+            await asyncio.to_thread(unpair_named, sunshine, name)
         return {"ok": True, "message": "Guest removed from your tailnet. A new invite is needed to come back."}
 
     # ---------------------------------------------------------------- auto-approve pairing
@@ -281,14 +299,17 @@ class InviteManager:
         if not pending:
             return False
         ts = await self._tailscale.status()
-        guest_ips = {ip for g in ts.get("guests", []) for ip in g.get("ips", [])}
+        guest_names = {ip: g.get("name") or "Guest" for g in ts.get("guests", []) for ip in g.get("ips", [])}
         invite = invites[0]
         for request in pending:
             if not isinstance(request, dict) or not request.get("id"):
                 continue
-            if normalize_ip(str(request.get("address", ""))) not in guest_ips:
+            name = guest_names.get(normalize_ip(str(request.get("address", ""))))
+            if name is None:
                 continue  # someone else (e.g. a LAN device being paired by hand): leave it alone
-            ok, message = await asyncio.to_thread(sunshine.answer_pairing, str(request["id"]), invite.pin, "Guest")
+            # A leftover pairing of the same PC (its Moonlight lost the pairing) makes Sunshine reject the new one.
+            await asyncio.to_thread(unpair_named, sunshine, name)
+            ok, message = await asyncio.to_thread(sunshine.answer_pairing, str(request["id"]), invite.pin, name)
             log.info("Auto-pairing guest %s: %s", request.get("address"), message)
             if ok:
                 async with self._lock:
