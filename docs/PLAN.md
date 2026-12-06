@@ -61,6 +61,9 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    - 4a DONE 2026-12-06 (+3 ms over the LAN path). 4b DONE 2026-12-06 on the Deck: setup page, invite QR,
      auto-pairing via `Moonlight.exe pair --pin`, reconnect without invite, removed guest cannot rejoin
      (the guest must never show Tailscale's interactive login URL - fails with "ask for a new invite").
+   - 4c BUILT 2026-12-06, waiting for the Deck test: `guest/cmd/playtodecker` (Wails window, paste or click
+     a `playtodecker://` link, Play = pair once + stream, saved host reconnects at start),
+     `scripts/build_guest.py` packages it with the pinned Moonlight portable 6.2.0 and the notices.
    - Possible later alternative (remembered, not planned yet): direct mode without Tailscale for hosts
      with a public IP - Sunshine UPnP opens the ports while hosting, invite = public IP + PIN.
      UPnP mapping verified on the dev router 2026-12-06.

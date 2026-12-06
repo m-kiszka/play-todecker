@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PlayTodecker</title>
+<style>
+  :root {
+    --bg: #16181d; --panel: #1f2229; --text: #e8e8ea; --muted: #9aa0aa;
+    --accent: #1a9fff; --good: #3ccf6e; --warn: #f0b429; --bad: #ef5350;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif; user-select: none; }
+  main { padding: 28px 28px 20px; display: flex; flex-direction: column; height: 100%; }
+  h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+  .card { background: var(--panel); border-radius: 10px; padding: 18px; }
+  .host { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.good { background: var(--good); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); }
+  .dot.busy { background: var(--accent); animation: pulse 1s infinite alternate; }
+  @keyframes pulse { from { opacity: .35; } to { opacity: 1; } }
+  textarea { width: 100%; height: 96px; resize: none; margin-top: 10px; padding: 10px; border-radius: 8px;
+    border: 1px solid #383c46; background: #121418; color: var(--text); font-family: Consolas, monospace;
+    font-size: 12px; user-select: text; }
+  textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button { width: 100%; padding: 12px; border: 0; border-radius: 8px; font-size: 16px; font-weight: 600;
+    cursor: pointer; margin-top: 14px; background: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.secondary { background: transparent; color: var(--muted); font-weight: 400; font-size: 13px;
+    padding: 6px; margin-top: 6px; }
+  button.secondary:hover:not(:disabled) { color: var(--text); }
+  .msg { margin-top: 14px; font-size: 13px; line-height: 1.4; color: var(--muted); min-height: 18px; }
+  .err { color: var(--bad); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.4; }
+  .spacer { flex: 1; }
+  .hidden { display: none; }
+  footer { display: flex; gap: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PlayTodecker</h1>
+  <div class="sub">Play on your friend's Steam Deck</div>
+
+  <!-- No host yet -->
+  <section id="invite" class="card hidden">
+    <div class="host">Paste your invite</div>
+    <div class="hint">Your friend creates it in PlayTodecker on their Steam Deck and sends you the link.</div>
+    <textarea id="link" placeholder="playtodecker://join?…" spellcheck="false"></textarea>
+    <button id="join">Join</button>
+  </section>
+
+  <!-- Known host -->
+  <section id="hostcard" class="card hidden">
+    <div class="host" id="hostname">Steam Deck</div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statustext"></span></div>
+    <button id="play" disabled>Play</button>
+    <button id="retry" class="hidden">Try again</button>
+  </section>
+
+  <div class="msg" id="msg"></div>
+  <div class="spacer"></div>
+
+  <footer id="footer" class="hidden">
+    <button class="secondary" id="settings">Moonlight settings</button>
+    <button class="secondary" id="forget">Use a different invite</button>
+  </footer>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const api = () => window.go && window.go.main && window.go.main.App;
+  let current = null;
+  let localError = "";
+
+  const PATH = {
+    direct:       ["good", "Connected directly: best quality"],
+    "peer-relay": ["warn", "Connected through a relay: may stutter"],
+    relay:        ["warn", "Connected through a slow relay. Wait a moment, it usually becomes direct"],
+    connecting:   ["busy", "Finding the best route…"],
+    "":           ["busy", "Finding the best route…"],
+  };
+
+  function render(st) {
+    current = st;
+    const hasHost = st.phase !== "invite";
+    $("invite").classList.toggle("hidden", hasHost);
+    $("hostcard").classList.toggle("hidden", !hasHost);
+    $("footer").classList.toggle("hidden", !hasHost);
+    $("hostname").textContent = st.host || "Steam Deck";
+
+    let dot = "busy", text = st.message || "";
+    if (st.phase === "connected") {
+      [dot, text] = PATH[st.path] || PATH[""];
+    } else if (st.phase === "playing" || st.phase === "pairing") {
+      dot = "good";
+    } else if (st.phase === "offline") {
+      dot = "bad"; text = "Could not connect";
+    }
+    $("dot").className = "dot " + dot;
+    $("statustext").textContent = text;
+
+    $("play").disabled = st.phase !== "connected";
+    $("play").textContent = st.phase === "playing" ? "Playing…" : st.phase === "pairing" ? "Pairing…" : "Play";
+    $("retry").classList.toggle("hidden", st.phase !== "offline");
+    $("forget").disabled = ["connecting", "pairing", "playing"].includes(st.phase);
+
+    const error = localError || st.error;
+    $("msg").textContent = error || "";
+    $("msg").className = "msg" + (error ? " err" : "");
+  }
+
+  async function poll() {
+    try { render(await api().GetState()); } catch (e) { /* runtime not ready yet */ }
+  }
+
+  async function call(fn) {
+    localError = "";
+    const result = await fn();
+    if (typeof result === "string" && result) localError = result;
+    poll();
+  }
+
+  $("join").onclick = () => call(() => api().SubmitInvite($("link").value));
+  $("link").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("join").click(); } });
+  $("play").onclick = () => call(() => api().Play());
+  $("retry").onclick = () => call(() => api().Reconnect());
+  $("settings").onclick = () => call(() => api().OpenMoonlight());
+  $("forget").onclick = () => {
+    if (confirm("Forget this Steam Deck? You will need a new invite to connect again.")) {
+      call(() => api().ForgetHost());
+    }
+  };
+
+  setInterval(poll, 1000);
+  window.addEventListener("load", poll);
+</script>
+</body>
+</html>

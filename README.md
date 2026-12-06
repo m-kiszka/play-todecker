@@ -31,8 +31,12 @@ Guest side (Go 1.27+, `winget install GoLang.Go`):
 ```bash
 cd guest
 go test ./...
-go build -o bin/ptd-tunnel.exe ./cmd/ptd-tunnel   # stage 4a spike: tsnet tunnel for Moonlight
+go build -o bin/ptd-tunnel.exe ./cmd/ptd-tunnel   # command-line guest (testing)
+cd ..
+python scripts/build_guest.py   # guest app + portable Moonlight -> out/PlayTodecker-Guest-<version>.zip
 ```
+
+The guest app needs the WebView2 runtime (preinstalled on Windows 11 and on up-to-date Windows 10).
 
 ## License
 
