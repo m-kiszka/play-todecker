@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FaGamepad } from "react-icons/fa";
 
 import { askConfirm, askForm } from "./FormModal";
+import { InvitesSection } from "./InvitesSection";
 import { TailscaleSection } from "./TailscaleSection";
 import {
   ActionResult,
@@ -357,6 +358,8 @@ function Content() {
       )}
 
       <TailscaleSection hosting={status.state === "running"} />
+
+      <InvitesSection hosting={status.state === "running"} />
 
       <LoginSection webUiUrl={status.state === "running" ? status.web_ui_url : ""} />
 

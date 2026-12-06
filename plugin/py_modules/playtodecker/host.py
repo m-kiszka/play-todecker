@@ -205,6 +205,10 @@ class HostController:
         creds = self.credentials()
         return self._api_factory(creds) if creds is not None else None
 
+    def sunshine_api(self) -> Optional[SunshineApi]:
+        """Client for the running Sunshine, or None when not hosting."""
+        return self._api() if self.state == RUNNING else None
+
     async def _api_call(self, name: str, *args) -> Dict[str, object]:
         if self.state != RUNNING:
             return {"ok": False, "message": "Start hosting first."}

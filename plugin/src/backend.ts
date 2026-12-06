@@ -76,3 +76,35 @@ export const getTailscaleStatus = callable<[], TailscaleStatus>("get_tailscale_s
 export const downloadTailscale = callable<[], TailscaleStatus>("download_tailscale");
 export const tailscaleLogin = callable<[], ActionResult>("tailscale_login");
 export const tailscaleLogout = callable<[], ActionResult>("tailscale_logout");
+
+export interface GuestDevice {
+  id: string;
+  name: string;
+  ips: string[];
+  online: boolean;
+  connection: PeerConnection | "offline";
+}
+
+export interface OpenInvite {
+  id: string;
+  link: string;
+  expires_in: number;
+}
+
+export interface InvitesStatus {
+  configured: boolean;
+  setup: { active: boolean; url: string; code: string; seconds_left: number };
+  invites: OpenInvite[];
+  guests: GuestDevice[];
+  can_invite: boolean;
+  last_event: string;
+  error?: string;
+}
+
+export const getInvitesStatus = callable<[], InvitesStatus>("get_invites_status");
+export const startInviteSetup = callable<[], ActionResult>("start_invite_setup");
+export const stopInviteSetup = callable<[], ActionResult>("stop_invite_setup");
+export const forgetInviteSetup = callable<[], ActionResult>("forget_invite_setup");
+export const createInvite = callable<[], ActionResult>("create_invite");
+export const cancelInvite = callable<[inviteId: string], ActionResult>("cancel_invite");
+export const removeGuest = callable<[deviceId: string], ActionResult>("remove_guest");

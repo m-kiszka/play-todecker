@@ -23,3 +23,9 @@ They are not part of PlayTodecker's MIT-licensed code and keep their own license
 - Downloaded only when no Tailscale is installed on the Deck, with the "Download Tailscale" button,
   into `~/homebrew/data/PlayTodecker/engine`; removed when the plugin is uninstalled.
   Login state is kept in `~/homebrew/settings/PlayTodecker/tailscale`.
+
+## qrcode-generator (bundled in the frontend)
+
+- Project: https://github.com/kazuhikoarase/qrcode-generator
+- License: MIT, Copyright (c) 2009 Kazuhiko Arase
+- Used to draw invite QR codes in the Quick Access Menu.

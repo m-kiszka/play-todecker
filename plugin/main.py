@@ -4,6 +4,7 @@ import asyncio
 import os
 import pwd
 import shutil
+import socket
 
 import decky  # provided by Decky Loader at run time
 
@@ -11,6 +12,7 @@ from playtodecker.audio import AudioGuard
 from playtodecker.composite import CompositeForcer
 from playtodecker.engine import EngineInstaller
 from playtodecker.host import HostController, HostPaths
+from playtodecker.invites import InviteManager, InviteStore
 from playtodecker.system import SubprocessLauncher, SubprocessRunner
 from playtodecker.tailscale import TailscaleInstaller, TailscaleManager, TailscalePaths
 
@@ -53,10 +55,19 @@ def _build_controller() -> HostController:
 class Plugin:
     host: HostController
     tailscale: TailscaleManager
+    invites: InviteManager
 
     async def _main(self):
         self.host = _build_controller()
         self.tailscale = _build_tailscale()
+        settings = decky.DECKY_PLUGIN_SETTINGS_DIR
+        self.invites = InviteManager(
+            store=InviteStore(os.path.join(settings, "invites.json")),
+            oauth_path=os.path.join(settings, "tailscale-oauth.json"),
+            tailscale=self.tailscale,
+            host=self.host,
+            deck_name=socket.gethostname() or "steamdeck",
+        )
         decky.logger.info("PlayTodecker loaded")
 
     async def _unload(self):
@@ -73,7 +84,11 @@ class Plugin:
         # In parallel: Decky may not wait long for _unload.
         steps = [
             obj.stop()
-            for obj in (getattr(self, "tailscale", None), getattr(self, "host", None))
+            for obj in (
+                getattr(self, "invites", None),
+                getattr(self, "tailscale", None),
+                getattr(self, "host", None),
+            )
             if obj is not None
         ]
         await asyncio.gather(*steps, return_exceptions=True)
@@ -82,6 +97,7 @@ class Plugin:
         status = await self.host.start()
         if status.get("state") == "running":
             await self.tailscale.start()
+            self.invites.start()
 
     # ---- methods callable from the frontend -------------------------------------------
 
@@ -100,6 +116,7 @@ class Plugin:
         return self.host.status()
 
     async def stop_hosting(self) -> dict:
+        await self.invites.stop()
         await self.tailscale.stop()
         return await self.host.stop()
 
@@ -157,4 +174,37 @@ class Plugin:
     async def tailscale_logout(self) -> dict:
         result = await self.tailscale.logout()
         decky.logger.info("tailscale_logout: %s", result)
+        return result
+
+    # ---- guest invites ---------------------------------------------------------------
+
+    async def get_invites_status(self) -> dict:
+        try:
+            return await self.invites.status(self.host.status().get("lan_ip", ""))
+        except Exception as exc:
+            decky.logger.exception("get_invites_status failed")
+            return {"error": f"{exc.__class__.__name__}: {exc}"}
+
+    async def start_invite_setup(self) -> dict:
+        return await self.invites.start_setup()
+
+    async def stop_invite_setup(self) -> dict:
+        return await self.invites.stop_setup()
+
+    async def forget_invite_setup(self) -> dict:
+        return await self.invites.forget_oauth()
+
+    async def create_invite(self) -> dict:
+        result = await self.invites.create_invite()
+        decky.logger.info("create_invite: %s", result)
+        return result
+
+    async def cancel_invite(self, invite_id: str) -> dict:
+        result = await self.invites.cancel_invite(invite_id)
+        decky.logger.info("cancel_invite(%s): %s", invite_id, result)
+        return result
+
+    async def remove_guest(self, device_id: str) -> dict:
+        result = await self.invites.remove_guest(device_id)
+        decky.logger.info("remove_guest(%s): %s", device_id, result)
         return result

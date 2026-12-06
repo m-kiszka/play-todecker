@@ -27,6 +27,7 @@ log = logging.getLogger("playtodecker")
 SYSTEM_SOCKET = "/run/tailscale/tailscaled.sock"
 SYSTEM_CLI_CANDIDATES = ("/opt/tailscale/tailscale", "/usr/bin/tailscale", "/usr/sbin/tailscale")
 STATUS_CACHE_SECONDS = 2.0
+GUEST_TAG = "tag:playtodecker-guest"
 LOGIN_TIMEOUT = "15m"
 
 
@@ -69,10 +70,22 @@ def parse_status(text: str) -> dict:
     """Subset of `tailscale status --json` the UI needs."""
     data = json.loads(text)
     peers: List[dict] = []
+    guests: List[dict] = []
     for peer in (data.get("Peer") or {}).values():
         if not isinstance(peer, dict):
             continue
         connection = classify_peer(peer)
+        tags = peer.get("Tags") or []
+        if isinstance(tags, list) and GUEST_TAG in tags:
+            guests.append(
+                {
+                    "id": str(peer.get("ID") or ""),
+                    "name": (peer.get("DNSName") or "").split(".")[0] or peer.get("HostName") or "guest",
+                    "ips": [ip for ip in (peer.get("TailscaleIPs") or []) if isinstance(ip, str)],
+                    "online": bool(peer.get("Online")),
+                    "connection": connection,
+                }
+            )
         if connection == "offline":
             continue
         name = (peer.get("DNSName") or "").split(".")[0] or peer.get("HostName") or "unknown"
@@ -95,6 +108,7 @@ def parse_status(text: str) -> dict:
         "dns_name": (self_node.get("DNSName") or "").rstrip("."),
         "auth_url": data.get("AuthURL") or "",
         "peers": peers,
+        "guests": sorted(guests, key=lambda g: (not g["online"], g["name"])),
     }
 
 
@@ -318,6 +332,7 @@ class TailscaleManager:
             "ipv4": "",
             "dns_name": "",
             "peers": [],
+            "guests": [],
             "login_url": "",
             "login_qr": "",
             "error": self.error,

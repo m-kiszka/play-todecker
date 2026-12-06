@@ -92,10 +92,17 @@ class SunshineApi:
         ids = [p.get("id") for p in pairings if isinstance(p, dict) and p.get("id")]
         if not ids:
             return False, "No guest is waiting. In Moonlight, open this Deck so it shows a PIN, then try again."
+        # The newest request is last (Sunshine sorts by expiry).
+        return self.answer_pairing(ids[-1], pin, device_name)
+
+    def answer_pairing(self, pairing_id: str, pin: str, device_name: str) -> Tuple[bool, str]:
+        """Submit `pin` for one pending request. Blocks while Moonlight finishes the handshake."""
+        error = validate_pin(pin)
+        if error:
+            return False, error
         name = (device_name or "").strip()[:32] or "Guest"
         try:
-            # The newest request is last (Sunshine sorts by expiry).
-            status, data = self._call("POST", {"pairing_id": ids[-1], "pin": pin, "name": name})
+            status, data = self._call("POST", {"pairing_id": pairing_id, "pin": pin, "name": name})
         except OSError as exc:
             return False, f"Sunshine is not reachable: {exc}"
         if status != 200:
