@@ -372,7 +372,7 @@ function Content() {
         <PanelSectionRow>
           <DropdownItem
             label="Max bitrate"
-            description="Keep it below your upload speed when your friend plays over the internet."
+            description="For playing over the internet pick about half of your upload speed: the stream uses more than the video bitrate."
             disabled={busy || isTransitioning}
             rgOptions={status.bitrate_choices_mbps.map((mbps) => ({
               data: mbps,

@@ -76,6 +76,9 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    GitHub Actions release zip. Decisions 2026-12-06: Game Mode only (no Desktop Mode support); sleep
    inhibit is an option, off by default (OLED burn-in), screen may still dim/turn off; recover after resume;
    host bitrate cap in the QAM; README.md (host + guest sections) + README.txt in the guest zip.
+   - DONE: host bitrate cap (Sunshine `max_bitrate`, Kbps, min(Moonlight request, cap)). Measured on the laptop's
+     Wi-Fi: cap 5 Mbps -> ~10 Mb/s on the wire, no cap (Moonlight asks ~20) -> ~24 Mb/s. Changing it while hosting
+     restarts Sunshine, the guest presses Play again.
    - DONE: Moonlight runs with its working directory in %AppData%\PlayTodecker\moonlight holding portable.dat
      (Moonlight looks for portable.dat in the cwd, not next to the exe; without it settings go to the
      registry shared with an installed Moonlight). Pairing survives replacing the app folder.
