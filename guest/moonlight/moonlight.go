@@ -13,6 +13,47 @@ import (
 // App is the Sunshine application the plugin configures (apps.json).
 const App = "Desktop"
 
+// DataDir holds Moonlight's settings, including its pairing (%AppData%\PlayTodecker\moonlight).
+//
+// Moonlight switches to portable mode when portable.dat is in its *working directory* (not next to the
+// exe) and then keeps Moonlight.ini there; otherwise it uses the registry, shared with an installed
+// Moonlight. Running it from DataDir with a portable.dat keeps our settings separate and lets them
+// survive replacing the app folder on update.
+var DataDir = defaultDataDir()
+
+func defaultDataDir() string {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(base, "PlayTodecker", "moonlight")
+}
+
+// prepareDataDir creates DataDir with portable.dat; "" means it could not (Moonlight then uses the registry).
+func prepareDataDir() string {
+	if DataDir == "" || os.MkdirAll(DataDir, 0o700) != nil {
+		return ""
+	}
+	marker := filepath.Join(DataDir, "portable.dat")
+	if _, err := os.Stat(marker); err != nil {
+		if os.WriteFile(marker, []byte("\r\n"), 0o600) != nil {
+			return ""
+		}
+	}
+	return DataDir
+}
+
+func command(ctx context.Context, exe string, args ...string) *exec.Cmd {
+	var cmd *exec.Cmd
+	if ctx != nil {
+		cmd = exec.CommandContext(ctx, exe, args...)
+	} else {
+		cmd = exec.Command(exe, args...)
+	}
+	cmd.Dir = prepareDataDir()
+	return cmd
+}
+
 // Locate prefers the portable Moonlight shipped next to our executable (moonlight\Moonlight.exe),
 // then a normal installation.
 func Locate() (string, error) {
@@ -37,7 +78,7 @@ func Locate() (string, error) {
 func Paired(ctx context.Context, exe, host string) bool {
 	lctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(lctx, exe, "list", host)
+	cmd := command(lctx, exe, "list", host)
 	hideWindow(cmd)
 	return cmd.Run() == nil
 }
@@ -51,7 +92,7 @@ func Pair(ctx context.Context, exe, host, pin string) error {
 	}
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	if err := exec.CommandContext(pctx, exe, "pair", host, "--pin", pin).Run(); err != nil && pctx.Err() != nil {
+	if err := command(pctx, exe, "pair", host, "--pin", pin).Run(); err != nil && pctx.Err() != nil {
 		return errors.New("pairing timed out")
 	}
 	if !Paired(ctx, exe, host) {
@@ -63,10 +104,10 @@ func Pair(ctx context.Context, exe, host, pin string) error {
 // Stream starts `Moonlight.exe stream <host> Desktop` and returns once Moonlight exits.
 func Stream(ctx context.Context, exe, host string) error {
 	// Not tied to ctx: killing Moonlight (e.g. when our window closes) loses its unsaved settings and pairing.
-	return exec.Command(exe, "stream", host, App).Run()
+	return command(nil, exe, "stream", host, App).Run()
 }
 
 // Open shows Moonlight's own window (settings, gamepad mapping).
 func Open(exe string) error {
-	return exec.Command(exe).Start()
+	return command(nil, exe).Start()
 }

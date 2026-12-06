@@ -73,5 +73,9 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
      with a public IP - Sunshine UPnP opens the ports while hosting, invite = public IP + PIN.
      UPnP mapping verified on the dev router 2026-12-06.
 5. **Polish.** Sleep/resume and Game/Desktop Mode switches, host bitrate cap, README for host and guest,
-   GitHub Actions release zip. Guest: keep the portable Moonlight's settings (pairing) in %AppData% so replacing
-   the app folder on update does not lose the pairing.
+   GitHub Actions release zip. Decisions 2026-12-06: Game Mode only (no Desktop Mode support); sleep
+   inhibit is an option, off by default (OLED burn-in), screen may still dim/turn off; recover after resume;
+   host bitrate cap in the QAM; README.md (host + guest sections) + README.txt in the guest zip.
+   - DONE: Moonlight runs with its working directory in %AppData%\PlayTodecker\moonlight holding portable.dat
+     (Moonlight looks for portable.dat in the cwd, not next to the exe; without it settings go to the
+     registry shared with an installed Moonlight). Pairing survives replacing the app folder.
