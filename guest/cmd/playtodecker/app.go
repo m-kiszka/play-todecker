@@ -165,7 +165,9 @@ func (a *App) Play() string {
 				a.set(func(st *State) { st.Error = "Not paired and no PIN left: ask your friend for a new invite." })
 				return
 			}
-			a.set(func(st *State) { st.Phase, st.Error, st.Message = PhasePairing, "", "Pairing with the Steam Deck…" })
+			a.set(func(st *State) {
+				st.Phase, st.Error, st.Message = PhasePairing, "", "Pairing with the Steam Deck. Click OK in the Moonlight window when it says pairing completed."
+			})
 			if err := moonlight.Pair(a.ctx, exe, session.ListenIP, host.PIN); err != nil {
 				a.set(func(st *State) { st.Phase, st.Message, st.Error = PhaseConnected, "", err.Error() })
 				return

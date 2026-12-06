@@ -103,7 +103,12 @@ def main() -> int:
     run([go, "build", "-tags", "desktop,production", "-trimpath", "-ldflags", "-H windowsgui -s -w",
          "-o", exe, "./cmd/playtodecker"], GUEST, env={**os.environ, "GOOS": "windows", "GOARCH": "amd64"})
 
-    shutil.rmtree(STAGE, ignore_errors=True)
+    try:
+        shutil.rmtree(STAGE)
+    except FileNotFoundError:
+        pass
+    except PermissionError as e:
+        sys.exit(f"Cannot replace {STAGE}: close PlayTodecker and Moonlight first ({e})")
     os.makedirs(STAGE)
     shutil.copy2(exe, os.path.join(STAGE, "PlayTodecker.exe"))
     extract_moonlight(moonlight_zip(), os.path.join(STAGE, "moonlight"))

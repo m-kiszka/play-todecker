@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"time"
 )
 
@@ -33,19 +32,30 @@ func Locate() (string, error) {
 	return "", errors.New("Moonlight was not found next to the app")
 }
 
-// Pair runs `Moonlight.exe pair <host> --pin <pin>`; the host's plugin approves that PIN automatically.
-func Pair(ctx context.Context, exe, host, pin string) error {
-	pctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+// Paired reports whether Moonlight is paired with host: `Moonlight.exe list <host>` exits 0 only when
+// it could fetch the app list, which needs a pairing (not paired or unreachable exit -1).
+func Paired(ctx context.Context, exe, host string) bool {
+	lctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(pctx, exe, "pair", host, "--pin", pin)
+	cmd := exec.CommandContext(lctx, exe, "list", host)
 	hideWindow(cmd)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		msg := strings.TrimSpace(string(out))
-		if msg == "" {
-			msg = err.Error()
-		}
-		return errors.New("pairing failed: " + msg)
+	return cmd.Run() == nil
+}
+
+// Pair runs `Moonlight.exe pair <host> --pin <pin>`; the host's plugin approves that PIN automatically.
+// Moonlight shows its own window and waits for OK on its result dialog (and exits 0 either way), so the
+// window stays visible and the outcome is checked afterwards with Paired.
+func Pair(ctx context.Context, exe, host, pin string) error {
+	if Paired(ctx, exe, host) {
+		return nil
+	}
+	pctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	if err := exec.CommandContext(pctx, exe, "pair", host, "--pin", pin).Run(); err != nil && pctx.Err() != nil {
+		return errors.New("pairing timed out")
+	}
+	if !Paired(ctx, exe, host) {
+		return errors.New("pairing did not complete: press Play to try again, or ask your friend for a new invite")
 	}
 	return nil
 }
