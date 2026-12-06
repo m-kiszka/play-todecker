@@ -250,6 +250,16 @@ class InviteManagerTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.transport.calls[-1][1].endswith("/device/nG1"))
         self.assertEqual(self.host.sunshine.unpaired, ["G"])
 
+    async def test_removing_old_node_of_rejoined_pc_keeps_its_pairing(self):
+        tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
+        self.ts.st["guests"] = [
+            {"id": "nOld", "name": "ptd-guest-v16", "host_name": "ptd-guest-v16", "ips": ["100.1.1.1"], "online": False},
+            {"id": "nNew", "name": "ptd-guest-v16-1", "host_name": "ptd-guest-v16", "ips": ["100.1.1.2"], "online": True},
+        ]
+        self.host.sunshine.clients = [{"uuid": "G", "name": "ptd-guest-v16", "enabled": True}]
+        self.assertTrue((await self.mgr.remove_guest("nOld"))["ok"])
+        self.assertEqual(self.host.sunshine.unpaired, [])
+
     async def test_remove_guest_while_not_hosting(self):
         tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
         self.host.running = False

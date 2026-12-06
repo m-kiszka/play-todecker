@@ -256,7 +256,10 @@ class InviteManager:
         if not device_id:
             return {"ok": False, "message": "No guest selected."}
         ts = await self._tailscale.status()
-        name = next((pairing_name(g) for g in ts.get("guests", []) if g.get("id") == device_id), "")
+        guests = ts.get("guests", [])
+        name = next((pairing_name(g) for g in guests if g.get("id") == device_id), "")
+        if any(pairing_name(g) == name for g in guests if g.get("id") != device_id):
+            name = ""  # an older node of a PC that rejoined: its current pairing belongs to the newer node
         try:
             await asyncio.to_thread(api.delete_device, device_id)
         except TailscaleApiError as exc:
