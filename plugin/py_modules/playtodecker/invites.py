@@ -50,6 +50,11 @@ def build_link(auth_key: str, host_ip: str, pin: str, deck_name: str) -> str:
     return f"{LINK_SCHEME}://join?{query}"
 
 
+def pairing_name(guest: dict) -> str:
+    """Sunshine device name for a guest: stable per PC, even when it rejoined as a new Tailscale node."""
+    return guest.get("host_name") or guest.get("name") or "Guest"
+
+
 def unpair_named(sunshine, name: str) -> int:
     """Remove Sunshine's paired devices called name; returns how many were removed."""
     clients, _problem = sunshine.list_clients()
@@ -251,7 +256,7 @@ class InviteManager:
         if not device_id:
             return {"ok": False, "message": "No guest selected."}
         ts = await self._tailscale.status()
-        name = next((g.get("name", "") for g in ts.get("guests", []) if g.get("id") == device_id), "")
+        name = next((pairing_name(g) for g in ts.get("guests", []) if g.get("id") == device_id), "")
         try:
             await asyncio.to_thread(api.delete_device, device_id)
         except TailscaleApiError as exc:
@@ -299,7 +304,7 @@ class InviteManager:
         if not pending:
             return False
         ts = await self._tailscale.status()
-        guest_names = {ip: g.get("name") or "Guest" for g in ts.get("guests", []) for ip in g.get("ips", [])}
+        guest_names = {ip: pairing_name(g) for g in ts.get("guests", []) for ip in g.get("ips", [])}
         invite = invites[0]
         for request in pending:
             if not isinstance(request, dict) or not request.get("id"):

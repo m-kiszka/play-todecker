@@ -7,7 +7,7 @@ import urllib.parse
 
 import conftest  # noqa: F401
 from playtodecker import tailscale_api
-from playtodecker.invites import InviteManager, InviteStore, build_link, normalize_ip
+from playtodecker.invites import InviteManager, InviteStore, build_link, normalize_ip, pairing_name
 from playtodecker.setup_server import SetupServer
 from playtodecker.tailscale import GUEST_TAG, parse_status
 from playtodecker.tailscale_api import OAuthClient, TailscaleApi, TailscaleApiError
@@ -81,14 +81,15 @@ class HelpersTest(unittest.TestCase):
             "BackendState": "Running",
             "TailscaleIPs": ["100.71.149.85"],
             "Peer": {
-                "a": {"ID": "nG1", "DNSName": "ptd-guest-v16.tail.ts.net.", "Tags": [GUEST_TAG], "TailscaleIPs": ["100.123.153.48"], "Online": True, "CurAddr": "1.2.3.4:41641"},
+                "a": {"ID": "nG1", "DNSName": "ptd-guest-v16-1.tail.ts.net.", "HostName": "ptd-guest-v16", "Tags": [GUEST_TAG], "TailscaleIPs": ["100.123.153.48"], "Online": True, "CurAddr": "1.2.3.4:41641"},
                 "b": {"ID": "nG2", "HostName": "old-guest", "Tags": [GUEST_TAG], "Online": False},
                 "c": {"ID": "nL", "DNSName": "v16.tail.ts.net.", "Online": True},
             },
         }
         guests = parse_status(json.dumps(status))["guests"]
         self.assertEqual([(g["id"], g["name"], g["online"], g["connection"]) for g in guests],
-                         [("nG1", "ptd-guest-v16", True, "direct"), ("nG2", "old-guest", False, "offline")])
+                         [("nG1", "ptd-guest-v16-1", True, "direct"), ("nG2", "old-guest", False, "offline")])
+        self.assertEqual(pairing_name(guests[0]), "ptd-guest-v16")  # same PC rejoined: suffix ignored
         self.assertEqual(guests[0]["ips"], ["100.123.153.48"])
 
 
@@ -207,7 +208,7 @@ class InviteManagerTest(unittest.IsolatedAsyncioTestCase):
         tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
         await self.mgr.create_invite()
         pin = self.store.load()[0].pin
-        self.ts.st["guests"] = [{"id": "nG1", "name": "ptd-guest-v16", "ips": ["100.123.153.48"], "online": True}]
+        self.ts.st["guests"] = [{"id": "nG1", "name": "ptd-guest-v16-1", "host_name": "ptd-guest-v16", "ips": ["100.123.153.48"], "online": True}]
         self.host.sunshine.pending = [
             {"id": "a" * 32, "address": "192.168.31.66"},  # LAN device paired by hand: not ours
             {"id": "b" * 32, "address": "::ffff:100.123.153.48"},

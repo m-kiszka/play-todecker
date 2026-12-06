@@ -81,6 +81,8 @@ def parse_status(text: str) -> dict:
                 {
                     "id": str(peer.get("ID") or ""),
                     "name": (peer.get("DNSName") or "").split(".")[0] or peer.get("HostName") or "guest",
+                    # The name the PC asked for; DNSName gets a "-1" suffix when an older node of the same PC exists.
+                    "host_name": str(peer.get("HostName") or ""),
                     "ips": [ip for ip in (peer.get("TailscaleIPs") or []) if isinstance(ip, str)],
                     "online": bool(peer.get("Online")),
                     "connection": connection,
