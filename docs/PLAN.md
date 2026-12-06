@@ -58,5 +58,8 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
      (the plugin auto-approves that one pending pairing), then starts the stream. Small native window
      (Wails, WebView2), must run on Windows 10 and 11.
    - Order: 4a tunnel spike (CLI, measure added latency) -> 4b invites in the plugin -> 4c guest app.
+   - Possible later alternative (remembered, not planned yet): direct mode without Tailscale for hosts
+     with a public IP - Sunshine UPnP opens the ports while hosting, invite = public IP + PIN.
+     UPnP mapping verified on the dev router 2026-12-06.
 5. **Polish.** Sleep/resume and Game/Desktop Mode switches, host bitrate cap, README for host and guest,
    GitHub Actions release zip.
