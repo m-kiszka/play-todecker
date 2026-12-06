@@ -78,8 +78,10 @@ func main() {
 		Dir:       filepath.Join(stateDir, "tsnet"),
 		AuthKey:   *authKey, // ignored once the state folder holds a logged-in node
 		Ephemeral: false,    // stay in the host's tailnet so the next session needs no invite
-		UserLogf:  log.Printf,
-		Logf:      func(string, ...any) {},
+		// Never show Tailscale's interactive login link: logging in through it as the host's admin
+		// would bring this device back untagged, i.e. with full access to the host's network.
+		UserLogf: hideLoginURLs(log.Printf),
+		Logf:     func(string, ...any) {},
 	}
 	if *verbose {
 		srv.Logf = log.Printf
@@ -89,13 +91,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	upCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	status, err := srv.Up(upCtx)
-	cancel()
+	ips, err := join(ctx, srv)
 	if err != nil {
-		log.Fatalf("joining the host's network failed: %v (the invite may be used or expired: ask for a new one)", err)
+		log.Fatal(err)
 	}
-	log.Printf("joined as %s (%v)", srv.Hostname, status.TailscaleIPs)
+	log.Printf("joined as %s (%v)", srv.Hostname, ips)
 	if inv != nil {
 		if err := writeSaved(stateDir, saved{Host: inv.Host, Name: inv.Name}); err != nil {
 			log.Printf("could not remember the host: %v", err)
@@ -115,6 +115,55 @@ func main() {
 	log.Printf("in Moonlight open the PC %q; press Ctrl+C to stop", *listen)
 	if err := <-errs; err != nil && ctx.Err() == nil {
 		log.Fatal(err)
+	}
+}
+
+var errNeedsInvite = errors.New("the host removed this PC or the invite was already used: ask your friend for a new invite")
+
+// join starts the node and waits until it is online. It fails fast instead of waiting for an
+// interactive login when the saved node was removed by the host (or the invite key is spent).
+func join(ctx context.Context, srv *tsnet.Server) ([]string, error) {
+	if err := srv.Start(); err != nil {
+		return nil, err
+	}
+	lc, err := srv.LocalClient()
+	if err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		st, err := lc.Status(ctx)
+		if err == nil {
+			switch st.BackendState {
+			case "Running":
+				var ips []string
+				for _, ip := range st.TailscaleIPs {
+					ips = append(ips, ip.String())
+				}
+				return ips, nil
+			case "NeedsLogin":
+				if st.AuthURL != "" {
+					return nil, errNeedsInvite
+				}
+			case "NeedsMachineAuth":
+				return nil, errors.New("the host's Tailscale network wants this PC approved by an admin")
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
+	return nil, errors.New("could not reach Tailscale's servers within 60 s: check the internet connection")
+}
+
+func hideLoginURLs(logf func(string, ...any)) func(string, ...any) {
+	return func(format string, args ...any) {
+		if strings.Contains(fmt.Sprintf(format, args...), "login.tailscale.com") {
+			return
+		}
+		logf(format, args...)
 	}
 }
 
