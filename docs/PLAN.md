@@ -68,7 +68,7 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
      and `Moonlight.exe list <host>` (exit 0 only when paired) verifies the result.
    - Stale Sunshine pairings block re-pairing ("Not authorized" in Moonlight): auto-pairing now names the
      Sunshine device after the guest's Tailscale name and removes older pairings with that name first;
-     "Remove" of a guest also unpairs it. Short codes via magic-wormhole: rejected, invites stay link + QR.
+     "Remove" of a guest also unpairs it (verified on the Deck 2026-12-06). Short codes via magic-wormhole: rejected, invites stay link + QR.
    - Possible later alternative (remembered, not planned yet): direct mode without Tailscale for hosts
      with a public IP - Sunshine UPnP opens the ports while hosting, invite = public IP + PIN.
      UPnP mapping verified on the dev router 2026-12-06.
