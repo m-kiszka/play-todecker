@@ -139,6 +139,8 @@ function PairingSection({ onPaired }: { onPaired: () => void }) {
   );
 }
 
+const DEVICES_POLL_MS = 5000;
+
 function DevicesSection({ version }: { version: number }) {
   const [clients, setClients] = useState<PairedClient[] | null>(null);
   const [result, setResult] = useState<ActionResult | null>(null);
@@ -146,12 +148,16 @@ function DevicesSection({ version }: { version: number }) {
 
   const load = useCallback(async () => {
     const r = await listClients();
-    setClients(r.clients);
-    setResult(r.ok ? null : r);
+    // Skip re-renders when nothing changed (this also runs on a timer).
+    setClients((old) => (JSON.stringify(old) === JSON.stringify(r.clients) ? old : r.clients));
+    setResult((old) => (r.ok ? null : JSON.stringify(old) === JSON.stringify(r) ? old : r));
   }, []);
 
   useEffect(() => {
     load();
+    // Guests are paired automatically in the background, so keep the list fresh while the panel is open.
+    const timer = setInterval(load, DEVICES_POLL_MS);
+    return () => clearInterval(timer);
   }, [load, version]);
 
   const remove = useCallback(
