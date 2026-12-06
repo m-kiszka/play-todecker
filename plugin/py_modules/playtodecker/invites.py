@@ -121,6 +121,7 @@ class InviteManager:
         self._clock = clock
         self._sleep = sleep
         self._loop_task: Optional[asyncio.Task] = None
+        self._skipped: set = set()  # pairing requests already logged as "not a guest"
         self._lock = asyncio.Lock()
         self.last_event = ""
 
@@ -274,6 +275,7 @@ class InviteManager:
     def start(self) -> None:
         if self._loop_task is None or self._loop_task.done():
             self._loop_task = asyncio.ensure_future(self._approve_loop())
+            log.info("Auto-approving guest pairings is on")
 
     async def stop(self) -> None:
         task, self._loop_task = self._loop_task, None
@@ -314,7 +316,12 @@ class InviteManager:
                 continue
             name = guest_names.get(normalize_ip(str(request.get("address", ""))))
             if name is None:
-                continue  # someone else (e.g. a LAN device being paired by hand): leave it alone
+                # Someone else (e.g. a LAN device being paired by hand): leave it alone.
+                if request["id"] not in self._skipped:
+                    self._skipped.add(request["id"])
+                    log.info("Pairing request from %s is not from a guest device (guests: %s)",
+                             request.get("address"), sorted(guest_names) or "none")
+                continue
             # A leftover pairing of the same PC (its Moonlight lost the pairing) makes Sunshine reject the new one.
             await asyncio.to_thread(unpair_named, sunshine, name)
             ok, message = await asyncio.to_thread(sunshine.answer_pairing, str(request["id"]), invite.pin, name)

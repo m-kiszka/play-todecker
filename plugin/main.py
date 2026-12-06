@@ -94,10 +94,15 @@ class Plugin:
         await asyncio.gather(*steps, return_exceptions=True)
 
     async def _start_all(self):
-        status = await self.host.start()
-        if status.get("state") == "running":
-            await self.tailscale.start()
-            self.invites.start()
+        try:
+            status = await self.host.start()
+            if status.get("state") == "running":
+                await self.tailscale.start()
+                self.invites.start()
+            else:
+                decky.logger.info("Hosting not running after start (%s): invites stay off", status.get("state"))
+        except Exception:
+            decky.logger.exception("Starting hosting failed")
 
     # ---- methods callable from the frontend -------------------------------------------
 
