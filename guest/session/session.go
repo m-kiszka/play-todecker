@@ -44,6 +44,7 @@ type Session struct {
 	cancel context.CancelFunc
 	done   chan error
 	host   Host
+	logF   *os.File // tailscale.log of the current node
 }
 
 func DefaultDir() (string, error) {
@@ -91,7 +92,8 @@ func (s *Session) MarkPaired() error {
 // Forget deletes the saved node and host (used after the host removed us, or to accept a new invite).
 func (s *Session) Forget() error {
 	s.Close()
-	return os.RemoveAll(s.Dir)
+	os.Remove(filepath.Join(s.Dir, "host.json"))
+	return os.RemoveAll(filepath.Join(s.Dir, "tsnet")) // logs stay for diagnosis
 }
 
 // Start joins the tailnet (with inv the first time, from saved state later) and starts forwarding.
@@ -115,6 +117,7 @@ func (s *Session) Start(ctx context.Context, inv *invite.Invite) (Host, error) {
 		return Host{}, err
 	}
 
+	backendLog := s.backendLog()
 	srv := &tsnet.Server{
 		Hostname:  NodeName(),
 		Dir:       filepath.Join(s.Dir, "tsnet"),
@@ -123,10 +126,11 @@ func (s *Session) Start(ctx context.Context, inv *invite.Invite) (Host, error) {
 		// Never surface Tailscale's interactive login link: logging in through it as the host's admin
 		// would bring this device back untagged, i.e. with full access to the host's network.
 		UserLogf: hideLoginURLs(s.logf),
-		Logf:     func(string, ...any) {},
+		Logf:     hideLoginURLs(backendLog),
 	}
 	if _, err := join(ctx, srv); err != nil {
 		srv.Close()
+		s.logf("join failed: %v (details in %s)", err, filepath.Join(s.Dir, "tailscale.log"))
 		return Host{}, err
 	}
 	if inv != nil {
@@ -154,6 +158,23 @@ func (s *Session) Start(ctx context.Context, inv *invite.Invite) (Host, error) {
 	return host, nil
 }
 
+// backendLog writes Tailscale's own diagnostics to tailscale.log (replaced on every start).
+func (s *Session) backendLog() func(string, ...any) {
+	f, err := os.Create(filepath.Join(s.Dir, "tailscale.log"))
+	if err != nil {
+		return func(string, ...any) {}
+	}
+	s.mu.Lock()
+	s.logF = f
+	s.mu.Unlock()
+	var mu sync.Mutex
+	return func(format string, args ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		fmt.Fprintf(f, "%s %s\n", time.Now().Format("15:04:05.000"), fmt.Sprintf(format, args...))
+	}
+}
+
 // Close stops forwarding and the node. Safe to call at any time.
 func (s *Session) Close() {
 	s.mu.Lock()
@@ -170,6 +191,12 @@ func (s *Session) Close() {
 	if srv != nil {
 		srv.Close()
 	}
+	s.mu.Lock()
+	if s.logF != nil && s.srv == nil {
+		s.logF.Close()
+		s.logF = nil
+	}
+	s.mu.Unlock()
 }
 
 // Path describes how traffic reaches the host: "direct", "peer-relay", "relay", "connecting" or "".
@@ -233,9 +260,16 @@ func join(ctx context.Context, srv *tsnet.Server) ([]string, error) {
 		return nil, err
 	}
 	deadline := time.Now().Add(60 * time.Second)
+	var health []string
 	for time.Now().Before(deadline) {
 		st, err := lc.Status(ctx)
 		if err == nil {
+			health = st.Health
+			for _, h := range st.Health {
+				if l := strings.ToLower(h); strings.Contains(l, "invalid key") || strings.Contains(l, "auth key") {
+					return nil, fmt.Errorf("this invite is no longer valid (%s): ask your friend for a new invite", h)
+				}
+			}
 			switch st.BackendState {
 			case "Running":
 				var ips []string
@@ -256,6 +290,9 @@ func join(ctx context.Context, srv *tsnet.Server) ([]string, error) {
 			return nil, ctx.Err()
 		case <-time.After(300 * time.Millisecond):
 		}
+	}
+	if len(health) > 0 {
+		return nil, fmt.Errorf("could not join within 60 s: %s", strings.Join(health, "; "))
 	}
 	return nil, errors.New("could not reach Tailscale's servers within 60 s: check the internet connection")
 }

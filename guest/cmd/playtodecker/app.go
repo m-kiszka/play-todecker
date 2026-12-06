@@ -127,8 +127,11 @@ func (a *App) connect(inv *invite.Invite) {
 	host, err := a.session.Start(a.ctx, inv)
 	if err != nil {
 		log.Printf("connect: %v", err)
-		if errors.Is(err, session.ErrNeedsInvite) {
-			a.session.Forget()
+		if errors.Is(err, session.ErrNeedsInvite) || inv != nil {
+			// Removed by the host, or the first join with this invite failed: back to the invite screen.
+			if inv == nil {
+				a.session.Forget()
+			}
 			a.set(func(st *State) { st.Phase, st.Host, st.Message, st.Error = PhaseInvite, "", "", err.Error() })
 			return
 		}
