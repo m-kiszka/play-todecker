@@ -311,7 +311,7 @@ function Content() {
     if (status.state === "running" && status.guests_connected > 0) {
       const yes = await askConfirm(
         "Change max bitrate?",
-        "Sunshine restarts to apply it, so your friend's stream reconnects.",
+        "Sunshine restarts to apply it: your friend's stream stops and they press Play again.",
         "Change",
       );
       if (!yes) return;
