@@ -63,14 +63,14 @@ function useHostStatus(): [HostStatus | null, (s: HostStatus) => void] {
 
 // The modal closes the Quick Access Menu, so results are also shown as a toast.
 function notify(result: ActionResult) {
-  toaster.toast({ title: result.ok ? "PlayTodecker" : "PlayTodecker: problem", body: result.message, duration: 8000 });
+  toaster.toast({ title: result.ok ? "PlayTodecker" : "PlayTodecker: Error", body: result.message, duration: 8000 });
 }
 
 function ResultRow({ result }: { result: ActionResult | null }) {
   if (!result) return null;
   return (
     <PanelSectionRow>
-      <Field label={result.ok ? "Done" : "Problem"} description={result.message} />
+      <Field label={result.ok ? "Done" : "Error"} description={result.message} />
     </PanelSectionRow>
   );
 }
@@ -384,7 +384,7 @@ function Content() {
         </PanelSectionRow>
         {status.error && (
           <PanelSectionRow>
-            <Field label="Problem" description={status.error} />
+            <Field label="Error" description={status.error} />
           </PanelSectionRow>
         )}
       </PanelSection>

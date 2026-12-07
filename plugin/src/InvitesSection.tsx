@@ -91,7 +91,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
       try {
         const r = await action();
         setResult(r);
-        if (toast) toaster.toast({ title: r.ok ? "PlayTodecker" : "PlayTodecker: problem", body: r.message });
+        if (toast) toaster.toast({ title: r.ok ? "PlayTodecker" : "PlayTodecker: Error", body: r.message });
         await refresh();
       } finally {
         setBusy(false);
@@ -117,7 +117,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
     return (
       <PanelSection title="Guests">
         <PanelSectionRow>
-          <Field label="Invites" description={problem ? `Problem: ${problem}` : undefined}>
+          <Field label="Invites" description={problem ? `Error: ${problem}` : undefined}>
             {problem ? "Error" : "Checking…"}
           </Field>
         </PanelSectionRow>
@@ -260,7 +260,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
 
       {result && !result.ok && (
         <PanelSectionRow>
-          <Field label="Problem" description={result.message} />
+          <Field label="Error" description={result.message} />
         </PanelSectionRow>
       )}
     </PanelSection>

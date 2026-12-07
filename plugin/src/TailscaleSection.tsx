@@ -127,7 +127,7 @@ export function TailscaleSection({ hosting }: { hosting: boolean }) {
     return (
       <PanelSection title="Internet (Tailscale)">
         <PanelSectionRow>
-          <Field label="Tailscale" description={problem ? `Problem: ${problem}` : undefined}>
+          <Field label="Tailscale" description={problem ? `Error: ${problem}` : undefined}>
             {problem ? "Error" : "Checking…"}
           </Field>
         </PanelSectionRow>
@@ -170,7 +170,7 @@ export function TailscaleSection({ hosting }: { hosting: boolean }) {
 
       {status.ipv4 && (
         <PanelSectionRow>
-          <Field label="Deck address" description="The guest adds this address in Moonlight.">
+          <Field label="Deck address">
             {status.ipv4}
           </Field>
         </PanelSectionRow>
@@ -211,12 +211,12 @@ export function TailscaleSection({ hosting }: { hosting: boolean }) {
 
       {status.error && (
         <PanelSectionRow>
-          <Field label="Problem" description={status.error} />
+          <Field label="Error" description={status.error} />
         </PanelSectionRow>
       )}
       {result && !result.ok && (
         <PanelSectionRow>
-          <Field label="Problem" description={result.message} />
+          <Field label="Error" description={result.message} />
         </PanelSectionRow>
       )}
     </PanelSection>
