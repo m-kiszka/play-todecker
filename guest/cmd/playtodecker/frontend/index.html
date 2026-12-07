@@ -39,6 +39,14 @@
   .spacer { flex: 1; }
   .hidden { display: none; }
   footer { display: flex; gap: 8px; }
+  .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: flex; align-items: center;
+    justify-content: center; padding: 20px; }
+  .overlay.hidden { display: none; }
+  .dialog { background: var(--panel); border-radius: 10px; padding: 18px; width: 100%; }
+  .dialog .host { font-size: 16px; }
+  .dialog .row { display: flex; gap: 8px; }
+  .dialog .row button { flex: 1; }
+  button.plain { background: #383c46; }
 </style>
 </head>
 <body>
@@ -71,6 +79,17 @@
     <button class="secondary" id="forget">Use a different invite</button>
   </footer>
 </main>
+
+<div id="confirm" class="overlay hidden">
+  <div class="dialog">
+    <div class="host">Forget this Steam Deck?</div>
+    <div class="hint">You will need a new invite to connect again.</div>
+    <div class="row">
+      <button id="confirmno" class="plain">Cancel</button>
+      <button id="confirmyes" class="danger">Forget</button>
+    </div>
+  </div>
+</div>
 
 <script>
   const $ = (id) => document.getElementById(id);
@@ -133,11 +152,12 @@
   $("retry").onclick = () => call(() => api().Reconnect());
   $("stop").onclick = () => call(() => api().StopStream());
   $("settings").onclick = () => call(() => api().OpenMoonlight());
-  $("forget").onclick = () => {
-    if (confirm("Forget this Steam Deck? You will need a new invite to connect again.")) {
-      call(() => api().ForgetHost());
-    }
-  };
+  // An in-page dialog: the system confirm() box does not fit the small window.
+  const showConfirm = (show) => $("confirm").classList.toggle("hidden", !show);
+  $("forget").onclick = () => showConfirm(true);
+  $("confirmno").onclick = () => showConfirm(false);
+  $("confirmyes").onclick = () => { showConfirm(false); call(() => api().ForgetHost()); };
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") showConfirm(false); });
 
   setInterval(poll, 1000);
   window.addEventListener("load", poll);
