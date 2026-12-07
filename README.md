@@ -14,6 +14,9 @@ admin rights or any setup: you send them a link and they paste it.
 
 Status: 0.1, tested on one Deck and a couple of Windows PCs. Expect rough edges.
 
+This project heavily utilized AI assistance: much of the code and documentation was written with an
+AI coding assistant, then tested by hand on a real Steam Deck and Windows PCs.
+
 ## Hosting on the Deck
 
 You need [Decky Loader](https://decky.xyz) and a free [Tailscale](https://tailscale.com) account.
