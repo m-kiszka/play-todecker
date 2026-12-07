@@ -32,7 +32,7 @@ function formatLeft(seconds: number): string {
   if (seconds <= 0) return "expired";
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  return h > 0 ? `${h} h ${m} min` : `${m} min`;
+  return h > 0 ? `${h} h ${m} min` : m > 0 ? `${m} min` : "less than a minute";
 }
 
 function guestState(g: GuestDevice): string {
@@ -184,7 +184,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
                     ? "Start hosting first."
                     : !status.can_invite
                       ? "Tailscale on the Deck must be connected."
-                      : "Creates a link valid for 24 hours, usable once."
+                      : "Creates a link valid for 15 minutes, usable once."
                 }
               >
                 Invite a guest

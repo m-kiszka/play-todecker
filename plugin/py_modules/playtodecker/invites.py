@@ -25,7 +25,10 @@ from .tailscale_api import OAuthClient, TailscaleApi, TailscaleApiError, load_cl
 
 log = logging.getLogger("playtodecker")
 
-INVITE_TTL_SECONDS = 24 * 3600
+# The link (its Tailscale auth key) works for 15 minutes; a guest that joined in time can still be
+# auto-paired for a while after that. Only guest-tagged devices that know the PIN can use that window.
+INVITE_TTL_SECONDS = 15 * 60
+PAIRING_GRACE_SECONDS = 60 * 60
 APPROVE_POLL_SECONDS = 2.0
 LINK_SCHEME = "playtodecker"
 
@@ -55,17 +58,62 @@ def pairing_name(guest: dict) -> str:
     return guest.get("host_name") or guest.get("name") or "Guest"
 
 
-def unpair_named(sunshine, name: str) -> int:
-    """Remove Sunshine's paired devices called name; returns how many were removed."""
+def sunshine_device_name(name: str) -> str:
+    """The name Sunshine stores for a pairing (see SunshineApi.answer_pairing)."""
+    return (name or "").strip()[:32] or "Guest"
+
+
+def client_uuids(sunshine) -> set:
     clients, _problem = sunshine.list_clients()
-    removed = 0
+    return {c["uuid"] for c in clients or []}
+
+
+def unpair_named(sunshine, name: str, allowed) -> List[str]:
+    """Remove Sunshine's paired devices called name, but only those in allowed (pairings the plugin made
+    for guests): a guest picks its own Tailscale name and must not be able to drop anybody else's pairing.
+    Returns the removed UUIDs."""
+    clients, _problem = sunshine.list_clients()
+    removed = []
     for client in clients or []:
-        if client.get("name") == name:
+        if client.get("name") == sunshine_device_name(name) and client["uuid"] in allowed:
             ok, _message = sunshine.unpair(client["uuid"])
-            removed += ok
             if ok:
+                removed.append(client["uuid"])
                 log.info("Removed old pairing of %s", name)
     return removed
+
+
+class GuestPairings:
+    """UUIDs of the Sunshine pairings the plugin created for invited guests (root-only JSON file)."""
+
+    def __init__(self, path: str) -> None:
+        self._path = path
+
+    def load(self) -> set:
+        try:
+            with open(self._path, "r", encoding="utf-8") as fh:
+                raw = json.load(fh)
+            return {str(u) for u in raw if isinstance(u, str)}
+        except (OSError, ValueError, TypeError):
+            return set()
+
+    def _save(self, uuids: set) -> None:
+        os.makedirs(os.path.dirname(self._path) or ".", exist_ok=True)
+        tmp = self._path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(sorted(uuids), fh)
+        os.replace(tmp, self._path)
+
+    def add(self, uuids) -> None:
+        uuids = set(uuids)
+        if uuids:
+            self._save(self.load() | uuids)
+
+    def discard(self, uuids) -> None:
+        uuids = set(uuids)
+        if uuids:
+            self._save(self.load() - uuids)
 
 
 def normalize_ip(address: str) -> str:
@@ -80,6 +128,10 @@ class InviteStore:
 
     def __init__(self, path: str) -> None:
         self._path = path
+
+    @property
+    def path(self) -> str:
+        return self._path
 
     def load(self) -> List[Invite]:
         try:
@@ -110,8 +162,12 @@ class InviteManager:
         setup_server: Optional[SetupServer] = None,
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        pairings: Optional[GuestPairings] = None,
     ) -> None:
         self._store = store
+        self._pairings = pairings or GuestPairings(
+            os.path.join(os.path.dirname(store.path), "guest-pairings.json")
+        )
         self._oauth_path = oauth_path
         self._tailscale = tailscale
         self._host = host
@@ -134,13 +190,15 @@ class InviteManager:
     def configured(self) -> bool:
         return load_client(self._oauth_path) is not None
 
-    def _open_invites(self) -> List[Invite]:
+    def _open_invites(self, pairing: bool = False) -> List[Invite]:
+        """Invites whose link still works; with pairing=True also those whose link expired less than
+        PAIRING_GRACE_SECONDS ago (a guest that joined in time may press Play a bit later)."""
         now = self._clock()
         invites = self._store.load()
-        alive = [i for i in invites if not i.used and i.expires > now]
-        if len(alive) != len(invites):
-            self._store.save(alive)  # drop used/expired ones (and their auth keys) from disk
-        return alive
+        kept = [i for i in invites if not i.used and i.expires + PAIRING_GRACE_SECONDS > now]
+        if len(kept) != len(invites):
+            self._store.save(kept)  # drop used/expired ones (and their auth keys) from disk
+        return kept if pairing else [i for i in kept if i.expires > now]
 
     async def _save_oauth(self, client_id: str, client_secret: str) -> tuple:
         client = OAuthClient(client_id, client_secret)
@@ -267,7 +325,8 @@ class InviteManager:
             return {"ok": False, "message": str(exc)}
         sunshine = self._host.sunshine_api()
         if name and sunshine is not None:
-            await asyncio.to_thread(unpair_named, sunshine, name)
+            removed = await asyncio.to_thread(unpair_named, sunshine, name, self._pairings.load())
+            self._pairings.discard(removed)
         return {"ok": True, "message": "Guest removed from your tailnet. A new invite is needed to come back."}
 
     # ---------------------------------------------------------------- auto-approve pairing
@@ -299,7 +358,7 @@ class InviteManager:
 
     async def approve_pending(self) -> bool:
         """Answer a pairing request from a guest device with the open invite's PIN. True when paired."""
-        invites = self._open_invites()
+        invites = self._open_invites(pairing=True)
         if not invites:
             return False
         sunshine = self._host.sunshine_api()
@@ -323,10 +382,17 @@ class InviteManager:
                              request.get("address"), sorted(guest_names) or "none")
                 continue
             # A leftover pairing of the same PC (its Moonlight lost the pairing) makes Sunshine reject the new one.
-            await asyncio.to_thread(unpair_named, sunshine, name)
+            removed = await asyncio.to_thread(unpair_named, sunshine, name, self._pairings.load())
+            self._pairings.discard(removed)
+            before = await asyncio.to_thread(client_uuids, sunshine)
             ok, message = await asyncio.to_thread(sunshine.answer_pairing, str(request["id"]), invite.pin, name)
             log.info("Auto-pairing guest %s: %s", request.get("address"), message)
             if ok:
+                clients, _problem = await asyncio.to_thread(sunshine.list_clients)
+                self._pairings.add(
+                    c["uuid"] for c in clients or []
+                    if c["uuid"] not in before and c.get("name") == sunshine_device_name(name)
+                )
                 async with self._lock:
                     self._store.save([i for i in self._store.load() if i.id != invite.id])
                 self.last_event = "Your friend is paired and can start playing."

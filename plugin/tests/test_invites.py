@@ -122,6 +122,8 @@ class FakeSunshine:
 
     def answer_pairing(self, pairing_id, pin, name):
         self.answers.append((pairing_id, pin, name))
+        if self.result[0]:
+            self.clients.append({"uuid": f"NEW{len(self.answers)}", "name": name, "enabled": True})
         return self.result
 
 
@@ -196,8 +198,20 @@ class InviteManagerTest(unittest.IsolatedAsyncioTestCase):
     async def test_expired_invites_disappear(self):
         tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
         await self.mgr.create_invite()
-        self.now += 24 * 3600 + 1
+        self.now += 15 * 60 + 1
         self.assertEqual((await self.mgr.status(""))["invites"], [])
+
+    async def test_guest_that_joined_in_time_can_pair_a_bit_later(self):
+        tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
+        await self.mgr.create_invite()
+        self.ts.st["guests"] = [{"id": "nG1", "host_name": "ptd-guest-v16", "ips": ["100.1.1.2"], "online": True}]
+        self.host.sunshine.pending = [{"id": "b" * 32, "address": "100.1.1.2"}]
+        self.now += 15 * 60 + 60 * 60 + 1  # link and grace period over
+        self.assertFalse(await self.mgr.approve_pending())
+        await self.mgr.create_invite()
+        self.now += 15 * 60 + 30 * 60  # link expired, still within the grace period
+        self.assertEqual((await self.mgr.status(""))["invites"], [])
+        self.assertTrue(await self.mgr.approve_pending())
 
     async def test_cannot_invite_when_tailscale_is_down(self):
         tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
@@ -217,12 +231,27 @@ class InviteManagerTest(unittest.IsolatedAsyncioTestCase):
             {"uuid": "OLD", "name": "ptd-guest-v16", "enabled": True},  # stale pairing of the same PC
             {"uuid": "TV", "name": "Living room", "enabled": True},
         ]
+        self.mgr._pairings.add({"OLD"})  # made by the plugin for this guest earlier
         self.assertTrue(await self.mgr.approve_pending())
         self.assertEqual(self.host.sunshine.answers, [("b" * 32, pin, "ptd-guest-v16")])
         self.assertEqual(self.host.sunshine.unpaired, ["OLD"])
+        self.assertEqual(self.mgr._pairings.load(), {"NEW1"})  # the new pairing is remembered, the old one dropped
         self.assertEqual(self.store.load(), [])  # invite consumed
         self.assertIn("paired", self.mgr.last_event)
         self.assertFalse(await self.mgr.approve_pending())  # nothing open any more
+
+    async def test_guest_cannot_unpair_devices_it_is_named_after(self):
+        tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
+        await self.mgr.create_invite()
+        # A guest that calls itself like the host's own Moonlight device.
+        self.ts.st["guests"] = [{"id": "nG1", "name": "Living room", "host_name": "Living room", "ips": ["100.1.1.9"], "online": True}]
+        self.host.sunshine.pending = [{"id": "b" * 32, "address": "100.1.1.9"}]
+        self.host.sunshine.clients = [{"uuid": "TV", "name": "Living room", "enabled": True}]
+        self.host.sunshine.result = (False, "Wrong PIN.")
+        self.assertFalse(await self.mgr.approve_pending())
+        self.assertEqual(self.host.sunshine.unpaired, [])
+        self.assertTrue((await self.mgr.remove_guest("nG1"))["ok"])
+        self.assertEqual(self.host.sunshine.unpaired, [])
 
     async def test_failed_auto_pairing_keeps_invite(self):
         tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
@@ -246,9 +275,11 @@ class InviteManagerTest(unittest.IsolatedAsyncioTestCase):
             {"uuid": "G", "name": "ptd-guest-v16", "enabled": True},
             {"uuid": "TV", "name": "Living room", "enabled": True},
         ]
+        self.mgr._pairings.add({"G"})
         self.assertTrue((await self.mgr.remove_guest("nG1"))["ok"])
         self.assertTrue(self.transport.calls[-1][1].endswith("/device/nG1"))
         self.assertEqual(self.host.sunshine.unpaired, ["G"])
+        self.assertEqual(self.mgr._pairings.load(), set())
 
     async def test_removing_old_node_of_rejoined_pc_keeps_its_pairing(self):
         tailscale_api.save_client(self.oauth, OAuthClient("id", "s"))
@@ -257,6 +288,7 @@ class InviteManagerTest(unittest.IsolatedAsyncioTestCase):
             {"id": "nNew", "name": "ptd-guest-v16-1", "host_name": "ptd-guest-v16", "ips": ["100.1.1.2"], "online": True},
         ]
         self.host.sunshine.clients = [{"uuid": "G", "name": "ptd-guest-v16", "enabled": True}]
+        self.mgr._pairings.add({"G"})
         self.assertTrue((await self.mgr.remove_guest("nOld"))["ok"])
         self.assertEqual(self.host.sunshine.unpaired, [])
 

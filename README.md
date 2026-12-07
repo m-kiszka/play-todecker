@@ -29,7 +29,7 @@ The plugin works in Game Mode only.
 4. The first time, press **Set up invites** and follow [docs/host.md](docs/host.md). It takes a few
    minutes in the Tailscale admin console and you only do it once.
 5. Press **Invite a guest**, scan the QR code with your phone and send the link to your friend
-   over any messenger. A link is valid for 24 hours and works once.
+   over any messenger. A link is valid for 15 minutes and works once.
 
 After that your friend can reconnect whenever you're hosting, no new invite needed.
 **Remove** next to their name cuts them off for good.
