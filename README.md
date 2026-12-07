@@ -13,8 +13,6 @@ It has two parts:
 - a Windows app for your friend, with [Moonlight](https://moonlight-stream.org) included. Your friend
   doesn't need a Tailscale account. You send them an invite link and they paste it into the app.
 
-Status: 0.1, tested on one Deck and a couple of Windows PCs. Expect rough edges.
-
 This project heavily utilized AI assistance: much of the code and documentation was written with an
 AI coding assistant, then tested by hand on a real Steam Deck and Windows PCs.
 
