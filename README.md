@@ -2,15 +2,16 @@
 
 <img src="guest/cmd/playtodecker/frontend/icon.png" alt="" width="96" align="right">
 
-Couch co-op on a Steam Deck, except your friend is on another couch somewhere else.
-You run the game on the Deck and play with its controls. Your friend opens a small app on their
-Windows PC, sees and hears the game, and plays with their own gamepad, much like Parsec. Non-Steam
-games work too, emulators included.
+Stream a game from your Steam Deck to a friend's Windows PC over the internet, so you can play
+together. You play on the Deck, your friend plays on the PC with their own gamepad.
+Non-Steam games work too.
 
-The Deck side is a [Decky Loader](https://decky.xyz) plugin that runs [Sunshine](https://github.com/LizardByte/Sunshine)
-for streaming and [Tailscale](https://tailscale.com) for the connection. The PC side is one app with
-[Moonlight](https://moonlight-stream.org) bundled inside. Your friend doesn't need a Tailscale account,
-admin rights or any setup: you send them a link and they paste it.
+It has two parts:
+
+- a [Decky Loader](https://decky.xyz) plugin for the Deck. It runs [Sunshine](https://github.com/LizardByte/Sunshine)
+  for streaming and [Tailscale](https://tailscale.com) for the connection.
+- a Windows app for your friend, with [Moonlight](https://moonlight-stream.org) included. Your friend
+  doesn't need a Tailscale account. You send them an invite link and they paste it into the app.
 
 Status: 0.1, tested on one Deck and a couple of Windows PCs. Expect rough edges.
 
