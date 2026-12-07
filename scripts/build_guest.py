@@ -90,6 +90,20 @@ def extract_moonlight(zip_path: str, dest: str) -> None:
     sys.exit("Moonlight.exe not found in the portable zip")
 
 
+def in_use(folder: str) -> str:
+    """Path of the first exe/dll under folder that a running process holds open, or ""."""
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            if name.lower().endswith((".exe", ".dll")):
+                path = os.path.join(root, name)
+                try:
+                    with open(path, "r+b"):
+                        pass
+                except PermissionError:
+                    return path
+    return ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--skip-tests", action="store_true")
@@ -103,16 +117,12 @@ def main() -> int:
     run([go, "build", "-tags", "desktop,production", "-trimpath", "-ldflags", "-H windowsgui -s -w",
          "-o", exe, "./cmd/playtodecker"], GUEST, env={**os.environ, "GOOS": "windows", "GOARCH": "amd64"})
 
-    # Move the old folder aside first: Windows refuses while any file in it is open, so nothing gets
-    # half-deleted when PlayTodecker or Moonlight still runs from it.
-    old = STAGE + ".old"
-    shutil.rmtree(old, ignore_errors=True)
-    if os.path.exists(STAGE):
-        try:
-            os.rename(STAGE, old)
-        except OSError as e:
-            sys.exit(f"Cannot replace {STAGE}: close PlayTodecker and Moonlight first ({e})")
-        shutil.rmtree(old, ignore_errors=True)
+    # A running PlayTodecker or Moonlight keeps its exe/dll files open: refuse before deleting anything,
+    # otherwise the app would keep running from a half-deleted folder.
+    busy = in_use(STAGE)
+    if busy:
+        sys.exit(f"Cannot replace {STAGE}: close PlayTodecker and Moonlight first ({busy} is in use)")
+    shutil.rmtree(STAGE, ignore_errors=True)
     os.makedirs(STAGE)
     shutil.copy2(exe, os.path.join(STAGE, "PlayTodecker.exe"))
     extract_moonlight(moonlight_zip(), os.path.join(STAGE, "moonlight"))
