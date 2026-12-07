@@ -39,11 +39,11 @@ function guestState(g: GuestDevice): string {
   if (!g.online) return "Offline";
   switch (g.connection) {
     case "direct":
-      return "Online: Direct, Good quality";
+      return "Online: Direct - Good quality";
     case "relay":
-      return "Online: Relay, Poor quality";
+      return "Online: Relay - Poor quality";
     case "peer-relay":
-      return "Online: Peer relay, May stutter";
+      return "Online: Peer relay - May stutter";
     default:
       return "Online: Idle";
   }
@@ -134,7 +134,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
           <PanelSectionRow>
             <Field
               label="Invites"
-              description="One-time setup: give the plugin access to your Tailscale account so it can create invite links."
+              description="One-time setup: Give the plugin access to your Tailscale account so it can create invite links."
             />
           </PanelSectionRow>
           <PanelSectionRow>

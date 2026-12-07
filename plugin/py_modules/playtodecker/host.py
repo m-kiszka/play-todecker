@@ -173,7 +173,7 @@ class HostController:
             error = await self._restart_sunshine_locked(write_config=True)
             if error:
                 return {"ok": False, "message": error}
-            return {"ok": True, "message": "Saved and applied. Sunshine restarted: a guest who was playing presses Play again."}
+            return {"ok": True, "message": "Saved and applied. Sunshine restarted - A guest who was playing presses Play again."}
 
     def credentials(self) -> Optional[creds_mod.Credentials]:
         return creds_mod.load(self._paths.credentials_file)

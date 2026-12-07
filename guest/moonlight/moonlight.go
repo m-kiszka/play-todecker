@@ -93,10 +93,10 @@ func Pair(ctx context.Context, exe, host, pin string) error {
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	if err := command(pctx, exe, "pair", host, "--pin", pin).Run(); err != nil && pctx.Err() != nil {
-		return errors.New("pairing timed out")
+		return errors.New("Pairing timed out")
 	}
 	if !Paired(ctx, exe, host) {
-		return errors.New("pairing did not complete: press Play to try again, or ask your friend for a new invite")
+		return errors.New("Pairing did not complete - Press Play to try again, or ask your friend for a new invite")
 	}
 	return nil
 }

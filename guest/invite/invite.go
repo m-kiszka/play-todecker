@@ -28,21 +28,21 @@ func Parse(link string) (Invite, error) {
 	link = strings.Trim(link, `"'<>`)
 	u, err := url.Parse(link)
 	if err != nil || u.Scheme != "playtodecker" || (u.Host != "join" && u.Opaque != "join") {
-		return Invite{}, errors.New("this is not a PlayTodecker invite link")
+		return Invite{}, errors.New("This is not a PlayTodecker invite link")
 	}
 	q := u.Query()
 	if v := q.Get("v"); v != "1" {
-		return Invite{}, fmt.Errorf("unsupported invite version %q, update the app", v)
+		return Invite{}, fmt.Errorf("Unsupported invite version %q, update the app", v)
 	}
 	inv := Invite{Host: q.Get("host"), PIN: q.Get("pin"), Name: q.Get("name"), AuthKey: q.Get("key")}
 	if addr, err := netip.ParseAddr(inv.Host); err != nil || !addr.Is4() {
-		return Invite{}, errors.New("the invite has no valid host address")
+		return Invite{}, errors.New("The invite has no valid host address")
 	}
 	if !pinRE.MatchString(inv.PIN) {
-		return Invite{}, errors.New("the invite has no valid PIN")
+		return Invite{}, errors.New("The invite has no valid PIN")
 	}
 	if !strings.HasPrefix(inv.AuthKey, "tskey-") {
-		return Invite{}, errors.New("the invite has no valid key")
+		return Invite{}, errors.New("The invite has no valid key")
 	}
 	if inv.Name == "" {
 		inv.Name = "Steam Deck"

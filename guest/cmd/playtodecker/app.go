@@ -99,7 +99,7 @@ func (a *App) SubmitInvite(link string) string {
 	}
 	switch a.phase() {
 	case PhaseConnecting, PhasePairing, PhasePlaying:
-		return "Busy: close the stream first."
+		return "Busy - Close the stream first."
 	}
 	go a.connect(&inv)
 	return ""

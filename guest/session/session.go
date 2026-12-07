@@ -24,7 +24,7 @@ import (
 const ListenIP = "127.0.0.1"
 
 // ErrNeedsInvite means the saved node is gone (host removed it) or the invite key was already spent.
-var ErrNeedsInvite = errors.New("the host removed this PC or the invite was already used: ask your friend for a new invite")
+var ErrNeedsInvite = errors.New("The host removed this PC or the invite was already used: ask your friend for a new invite")
 
 // Host is what we remember after the first successful join.
 type Host struct {
@@ -267,7 +267,7 @@ func join(ctx context.Context, srv *tsnet.Server) ([]string, error) {
 			health = st.Health
 			for _, h := range st.Health {
 				if l := strings.ToLower(h); strings.Contains(l, "invalid key") || strings.Contains(l, "auth key") {
-					return nil, fmt.Errorf("this invite is no longer valid (%s): ask your friend for a new invite", h)
+					return nil, fmt.Errorf("This invite is no longer valid (%s): ask your friend for a new invite", h)
 				}
 			}
 			switch st.BackendState {
@@ -282,7 +282,7 @@ func join(ctx context.Context, srv *tsnet.Server) ([]string, error) {
 					return nil, ErrNeedsInvite
 				}
 			case "NeedsMachineAuth":
-				return nil, errors.New("the host's Tailscale network wants this PC approved by an admin")
+				return nil, errors.New("The host's Tailscale network wants this PC approved by an admin")
 			}
 		}
 		select {
@@ -292,9 +292,9 @@ func join(ctx context.Context, srv *tsnet.Server) ([]string, error) {
 		}
 	}
 	if len(health) > 0 {
-		return nil, fmt.Errorf("could not join within 60 s: %s", strings.Join(health, "; "))
+		return nil, fmt.Errorf("Could not join within 60 s: %s", strings.Join(health, "; "))
 	}
-	return nil, errors.New("could not reach Tailscale's servers within 60 s: check the internet connection")
+	return nil, errors.New("Could not reach Tailscale's servers within 60 s: check the internet connection")
 }
 
 var nonName = regexp.MustCompile(`[^a-z0-9-]+`)
