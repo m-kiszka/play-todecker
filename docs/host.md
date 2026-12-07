@@ -45,8 +45,9 @@ entry and the guest grant.
 1. Open [Trust credentials](https://console.tailscale.com/admin/settings/trust-credentials)
    (Settings, Trust credentials) and press **Credential**.
 2. Choose **OAuth**, add a description if you like (e.g. "PlayTodecker") and press **Continue**.
-3. Under Scopes leave **Custom scopes** and tick **Write** for these two. When Tailscale asks for
-   tags, add `tag:playtodecker-guest`:
+3. Under Scopes leave **Custom scopes** and tick **Write** for these two (Read gets ticked with it).
+   Each then shows a **Tags** field: add `tag:playtodecker-guest` there. The tag is only offered
+   once the policy from step 1 is saved.
    - Devices, **Core**
    - Keys, **Auth Keys**
 4. Create the credential and copy the client ID and the secret. Tailscale shows the secret only once.
