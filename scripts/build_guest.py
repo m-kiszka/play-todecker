@@ -33,6 +33,9 @@ MOONLIGHT_URL = (
 )
 MOONLIGHT_SHA256 = "6f91d268b41ed5ca8066d9d7578dc403b8db190991ff48f00b1700465f8f7ebf"
 
+# Embeds the icon (resource 32512, which Wails uses for the window too), the version info and the DPI manifest.
+GO_WINRES = "github.com/tc-hib/go-winres@v0.3.3"
+
 
 def find_go() -> str:
     go = shutil.which("go")
@@ -110,9 +113,14 @@ def main() -> int:
     args = parser.parse_args()
 
     go = find_go()
+    with open(os.path.join(ROOT, "plugin", "package.json"), encoding="utf-8") as fh:
+        version = json.load(fh)["version"]
     if not args.skip_tests:
         run([go, "vet", "./..."], GUEST)
         run([go, "test", "./..."], GUEST)
+    app_dir = os.path.join(GUEST, "cmd", "playtodecker")
+    run([go, "run", GO_WINRES, "make", "--in", os.path.join("winres", "winres.json"), "--out", "rsrc",
+         "--arch", "amd64", "--product-version", version, "--file-version", version], app_dir)
     exe = os.path.join(GUEST, "bin", "PlayTodecker.exe")
     run([go, "build", "-tags", "desktop,production", "-trimpath", "-ldflags", "-H windowsgui -s -w",
          "-o", exe, "./cmd/playtodecker"], GUEST, env={**os.environ, "GOOS": "windows", "GOARCH": "amd64"})
@@ -129,8 +137,6 @@ def main() -> int:
     shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(STAGE, "LICENSE.txt"))
     shutil.copy2(os.path.join(GUEST, "THIRD_PARTY_NOTICES.md"), os.path.join(STAGE, "THIRD_PARTY_NOTICES.md"))
 
-    with open(os.path.join(ROOT, "plugin", "package.json"), encoding="utf-8") as fh:
-        version = json.load(fh)["version"]
     zip_path = os.path.join(OUT, f"PlayTodecker-Guest-{version}.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for folder, _dirs, files in os.walk(STAGE):
