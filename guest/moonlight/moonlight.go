@@ -101,10 +101,25 @@ func Pair(ctx context.Context, exe, host, pin string) error {
 	return nil
 }
 
-// Stream starts `Moonlight.exe stream <host> Desktop` and returns once Moonlight exits.
-func Stream(ctx context.Context, exe, host string) error {
-	// Not tied to ctx: killing Moonlight (e.g. when our window closes) loses its unsaved settings and pairing.
-	return command(nil, exe, "stream", host, App).Run()
+// StartStream starts `Moonlight.exe stream <host> Desktop`; the caller waits on the returned command.
+// It is not tied to a context: killing Moonlight loses its unsaved settings, so stopping goes through Stop.
+func StartStream(exe, host string) (*exec.Cmd, error) {
+	cmd := command(nil, exe, "stream", host, App)
+	return cmd, cmd.Start()
+}
+
+// Stop closes a running Moonlight like the X on its window, so it ends the stream cleanly and saves its
+// settings. It kills the process only if it has not exited (done closed) within grace.
+func Stop(cmd *exec.Cmd, done <-chan struct{}, grace time.Duration) {
+	if cmd == nil || cmd.Process == nil {
+		return
+	}
+	requestClose(cmd)
+	select {
+	case <-done:
+	case <-time.After(grace):
+		cmd.Process.Kill()
+	}
 }
 
 // Open shows Moonlight's own window (settings, gamepad mapping).

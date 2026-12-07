@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log"
+	"os/exec"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,10 @@ type App struct {
 
 	mu    sync.Mutex
 	state State
+
+	stream     *exec.Cmd     // running Moonlight stream, nil otherwise
+	streamDone chan struct{} // closed when the stream process exits
+	stopping   bool          // the user pressed End stream
 }
 
 func NewApp(s *session.Session) *App {
@@ -177,19 +182,43 @@ func (a *App) Play() string {
 			}
 			a.session.MarkPaired()
 		}
+		cmd, err := moonlight.StartStream(exe, session.ListenIP)
+		if err != nil {
+			a.set(func(st *State) { st.Error = "Could not start Moonlight: " + err.Error() })
+			return
+		}
+		done := make(chan struct{})
 		a.set(func(st *State) {
-			st.Phase, st.Error, st.Message = PhasePlaying, "", "Streaming. Close the Moonlight window to stop."
+			st.Phase, st.Error, st.Message = PhasePlaying, "", "Streaming. Press End stream or Ctrl+Alt+Shift+Q to stop."
+			a.stream, a.streamDone, a.stopping = cmd, done, false
 		})
 		runtime.WindowMinimise(a.ctx)
-		err := moonlight.Stream(a.ctx, exe, session.ListenIP)
+		err = cmd.Wait()
+		close(done)
 		runtime.WindowUnminimise(a.ctx)
 		a.set(func(st *State) {
 			st.Phase, st.Message = PhaseConnected, ""
-			if err != nil {
+			if err != nil && !a.stopping {
 				st.Error = "Moonlight closed with an error: " + err.Error()
 			}
+			a.stream, a.streamDone = nil, nil
 		})
 	}()
+	return ""
+}
+
+// StopStream ends the running stream (the window is minimised while playing; it is reached from the taskbar).
+func (a *App) StopStream() string {
+	a.mu.Lock()
+	cmd, done := a.stream, a.streamDone
+	if cmd != nil {
+		a.stopping = true
+	}
+	a.mu.Unlock()
+	if cmd == nil {
+		return "Not playing."
+	}
+	go moonlight.Stop(cmd, done, 5*time.Second)
 	return ""
 }
 

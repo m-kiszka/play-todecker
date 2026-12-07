@@ -27,6 +27,7 @@
   textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
   button { width: 100%; padding: 12px; border: 0; border-radius: 8px; font-size: 16px; font-weight: 600;
     cursor: pointer; margin-top: 14px; background: var(--accent); color: #fff; }
+  button.danger { background: #c62828; }
   button:disabled { opacity: .45; cursor: default; }
   button.secondary { background: transparent; color: var(--muted); font-weight: 400; font-size: 13px;
     padding: 6px; margin-top: 6px; }
@@ -58,6 +59,7 @@
     <div class="status"><span class="dot" id="dot"></span><span id="statustext"></span></div>
     <button id="play" disabled>Play</button>
     <button id="retry" class="hidden">Try again</button>
+    <button id="stop" class="hidden danger">End stream</button>
   </section>
 
   <div class="msg" id="msg"></div>
@@ -105,6 +107,7 @@
     $("play").disabled = st.phase !== "connected";
     $("play").textContent = st.phase === "playing" ? "Playing…" : st.phase === "pairing" ? "Pairing…" : "Play";
     $("retry").classList.toggle("hidden", st.phase !== "offline");
+    $("stop").classList.toggle("hidden", st.phase !== "playing");
     $("forget").disabled = ["connecting", "pairing", "playing"].includes(st.phase);
 
     const error = localError || st.error;
@@ -127,6 +130,7 @@
   $("link").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("join").click(); } });
   $("play").onclick = () => call(() => api().Play());
   $("retry").onclick = () => call(() => api().Reconnect());
+  $("stop").onclick = () => call(() => api().StopStream());
   $("settings").onclick = () => call(() => api().OpenMoonlight());
   $("forget").onclick = () => {
     if (confirm("Forget this Steam Deck? You will need a new invite to connect again.")) {
