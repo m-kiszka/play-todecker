@@ -1,6 +1,6 @@
 {
   "name": "play-todecker",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Stream games from your Steam Deck to a friend's Windows PC.",
   "type": "module",
   "scripts": {

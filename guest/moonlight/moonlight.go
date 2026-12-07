@@ -101,10 +101,17 @@ func Pair(ctx context.Context, exe, host, pin string) error {
 	return nil
 }
 
-// StartStream starts `Moonlight.exe stream <host> Desktop`; the caller waits on the returned command.
+// StreamArgs are Moonlight's arguments for a stream. Sound always plays on both sides, whatever the guest
+// set in Moonlight's settings: on the Deck (audio on host) and on the PC (not muted when the window
+// loses focus).
+func StreamArgs(host string) []string {
+	return []string{"stream", "--audio-on-host", "--no-mute-on-focus-loss", host, App}
+}
+
+// StartStream starts `Moonlight.exe stream ... <host> Desktop`; the caller waits on the returned command.
 // It is not tied to a context: killing Moonlight loses its unsaved settings, so stopping goes through Stop.
 func StartStream(exe, host string) (*exec.Cmd, error) {
-	cmd := command(nil, exe, "stream", host, App)
+	cmd := command(nil, exe, StreamArgs(host)...)
 	return cmd, cmd.Start()
 }
 
