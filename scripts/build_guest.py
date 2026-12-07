@@ -134,6 +134,7 @@ def main() -> int:
     os.makedirs(STAGE)
     shutil.copy2(exe, os.path.join(STAGE, "PlayTodecker.exe"))
     extract_moonlight(moonlight_zip(), os.path.join(STAGE, "moonlight"))
+    shutil.copy2(os.path.join(GUEST, "README.txt"), os.path.join(STAGE, "README.txt"))
     shutil.copy2(os.path.join(ROOT, "LICENSE"), os.path.join(STAGE, "LICENSE.txt"))
     shutil.copy2(os.path.join(GUEST, "THIRD_PARTY_NOTICES.md"), os.path.join(STAGE, "THIRD_PARTY_NOTICES.md"))
 
