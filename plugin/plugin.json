@@ -5,7 +5,7 @@
   "api_version": 1,
   "publish": {
     "tags": ["streaming", "multiplayer", "root"],
-    "description": "Play your Steam Deck games together with a friend over the internet, Parsec-style.",
+    "description": "Stream games from your Steam Deck to a friend's Windows PC.",
     "image": ""
   }
 }
