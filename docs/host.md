@@ -10,9 +10,9 @@ reach Sunshine's streaming ports on the Deck: not your other devices, and not an
 ## 1. Access rules
 
 Find the Deck's address: it's shown as **Deck address** in the plugin (`100.x.y.z`), or in the
-[Machines](https://login.tailscale.com/admin/machines) list.
+[Machines](https://console.tailscale.com/admin/machines) list.
 
-Open [Access controls](https://login.tailscale.com/admin/acls/file) and edit the policy file.
+Open [Access controls](https://console.tailscale.com/admin/acls/file) and edit the policy file.
 Replace `100.x.y.z` with your Deck's address:
 
 ```jsonc
@@ -42,13 +42,16 @@ entry and the guest grant.
 
 ## 2. OAuth client
 
-Open [OAuth clients](https://login.tailscale.com/admin/settings/oauth) and generate a new client with
-these scopes:
+1. Open [Trust credentials](https://console.tailscale.com/admin/settings/trust-credentials)
+   (Settings, Trust credentials) and press **Credential**.
+2. Choose **OAuth**, add a description if you like (e.g. "PlayTodecker") and press **Continue**.
+3. Under Scopes leave **Custom scopes** and tick **Write** for these two. When Tailscale asks for
+   tags, add `tag:playtodecker-guest`:
+   - Devices, **Core**
+   - Keys, **Auth Keys**
+4. Create the credential and copy the client ID and the secret. Tailscale shows the secret only once.
 
-- Keys, **Auth Keys** (`auth_keys`): write, tag `tag:playtodecker-guest`
-- Devices, **Core** (`devices:core`): write, tag `tag:playtodecker-guest`
-
-Copy the client ID and the secret. Tailscale shows the secret only once.
+When you're done, the list shows the credential with scopes `auth_keys, devices:core`.
 
 ## 3. Give them to the Deck
 
