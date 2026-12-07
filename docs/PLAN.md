@@ -74,8 +74,8 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
      UPnP mapping verified on the dev router 2026-12-06.
 5. **Polish.** Sleep/resume and Game/Desktop Mode switches, host bitrate cap, README for host and guest,
    GitHub Actions release zip. Decisions 2026-12-06: Game Mode only (no Desktop Mode support); no sleep
-   option: a logind block inhibitor leaves the Deck half-asleep on a power press, a running game already keeps
-   the Deck awake, sleep drops the stream and hosting works again after wake (guest presses Play);
+   option: a logind block inhibitor leaves the Deck half-asleep on a power press, the guest's input counts as
+   activity (Deck dims/sleeps only when both players are idle; dimming is not visible in the stream), sleep drops the stream and hosting works again after wake (guest presses Play);
    host bitrate cap in the QAM; README.md (host + guest sections) + README.txt in the guest zip.
    - DONE: host bitrate cap (Sunshine `max_bitrate`, Kbps, min(Moonlight request, cap)). Measured on the laptop's
      Wi-Fi: cap 5 Mbps -> ~10 Mb/s on the wire, no cap (Moonlight asks ~20) -> ~24 Mb/s. Changing it while hosting
