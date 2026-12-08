@@ -83,3 +83,8 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    - DONE: Moonlight runs with its working directory in %AppData%\PlayTogedeck\moonlight holding portable.dat
      (Moonlight looks for portable.dat in the cwd, not next to the exe; without it settings go to the
      registry shared with an installed Moonlight). Pairing survives replacing the app folder.
+   - DONE 2026-12-08, verified on the Deck + laptop: renamed to PlayTogedeck (tag `tag:playtogedeck-guest`,
+     links `playtogedeck://`); invite links valid 15 minutes (auto-pairing still answered for 1 hour after);
+     the plugin only unpairs Sunshine pairings it made for guests (`guest-pairings.json`); Moonlight streams
+     with `--audio-on-host --no-mute-on-focus-loss` (sound on both sides); in-window "Use a different invite"
+     confirmation.
