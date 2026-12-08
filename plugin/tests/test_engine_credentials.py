@@ -7,9 +7,9 @@ import unittest
 
 import conftest  # noqa: F401
 from fakes import FakeRunner
-from playtodecker import credentials
-from playtodecker.engine import EngineError, EngineInstaller, EngineRelease
-from playtodecker.system import CommandResult
+from playtogedeck import credentials
+from playtogedeck.engine import EngineError, EngineInstaller, EngineRelease
+from playtogedeck.system import CommandResult
 
 PAYLOAD = b"fake appimage"
 RELEASE = EngineRelease("1.0", "https://example.invalid/s.AppImage", hashlib.sha256(PAYLOAD).hexdigest())
@@ -94,7 +94,7 @@ class SystemSslContextTest(unittest.TestCase):
         import ssl
         from unittest import mock
 
-        from playtodecker import engine
+        from playtogedeck import engine
 
         with tempfile.TemporaryDirectory() as tmp:
             bundle = os.path.join(tmp, "ca.crt")

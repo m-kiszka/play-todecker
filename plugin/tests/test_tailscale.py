@@ -9,8 +9,8 @@ import unittest
 
 import conftest  # noqa: F401
 from fakes import FakeLauncher, FakeRunner
-from playtodecker.system import CommandResult
-from playtodecker.tailscale import (
+from playtogedeck.system import CommandResult
+from playtogedeck.tailscale import (
     TailscaleError,
     TailscaleInstaller,
     TailscaleManager,

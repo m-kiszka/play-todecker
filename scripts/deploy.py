@@ -11,9 +11,9 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STAGE = os.path.join(ROOT, "out", "PlayTodecker")
-REMOTE_TMP = "/tmp/PlayTodecker"
-REMOTE_PLUGIN = "/home/deck/homebrew/plugins/PlayTodecker"
+STAGE = os.path.join(ROOT, "out", "PlayTogedeck")
+REMOTE_TMP = "/tmp/PlayTogedeck"
+REMOTE_PLUGIN = "/home/deck/homebrew/plugins/PlayTogedeck"
 
 
 def main() -> int:
@@ -22,7 +22,7 @@ def main() -> int:
         return 2
     host = f"deck@{sys.argv[1]}"
     if not os.path.isdir(STAGE):
-        print("out/PlayTodecker not found: run `python scripts/build_plugin.py` first.")
+        print("out/PlayTogedeck not found: run `python scripts/build_plugin.py` first.")
         return 1
 
     subprocess.run(["ssh", host, f"rm -rf {REMOTE_TMP}"], check=True)
@@ -32,7 +32,7 @@ def main() -> int:
         f"sudo cp -r {REMOTE_TMP} {REMOTE_PLUGIN} && "
         f"rm -rf {REMOTE_TMP} && "
         "sudo systemctl restart plugin_loader && "
-        "echo 'PlayTodecker deployed, Decky Loader restarted.'"
+        "echo 'PlayTogedeck deployed, Decky Loader restarted.'"
     )
     subprocess.run(["ssh", "-t", host, remote], check=True)
     return 0

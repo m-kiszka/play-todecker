@@ -6,11 +6,11 @@ import unittest
 import urllib.parse
 
 import conftest  # noqa: F401
-from playtodecker import tailscale_api
-from playtodecker.invites import InviteManager, InviteStore, build_link, normalize_ip, pairing_name
-from playtodecker.setup_server import SetupServer
-from playtodecker.tailscale import GUEST_TAG, parse_status
-from playtodecker.tailscale_api import OAuthClient, TailscaleApi, TailscaleApiError
+from playtogedeck import tailscale_api
+from playtogedeck.invites import InviteManager, InviteStore, build_link, normalize_ip, pairing_name
+from playtogedeck.setup_server import SetupServer
+from playtogedeck.tailscale import GUEST_TAG, parse_status
+from playtogedeck.tailscale_api import OAuthClient, TailscaleApi, TailscaleApiError
 
 
 class ApiTransport:
@@ -38,7 +38,7 @@ class TailscaleApiTest(unittest.TestCase):
     def test_token_is_fetched_once_and_key_request_is_correct(self):
         t = ApiTransport()
         api = TailscaleApi(OAuthClient("id1", "sec1"), t, clock=lambda: 1000.0)
-        key = api.create_auth_key(GUEST_TAG, 86400, "PlayTodecker invite")
+        key = api.create_auth_key(GUEST_TAG, 86400, "PlayTogedeck invite")
         api.delete_key(key["id"])
         api.delete_device("nABCCNTRL")
         token_calls = [c for c in t.calls if c[1].endswith("/oauth/token")]
@@ -68,7 +68,7 @@ class TailscaleApiTest(unittest.TestCase):
 class HelpersTest(unittest.TestCase):
     def test_build_link(self):
         link = build_link("tskey-auth-x", "100.71.149.85", "0042", "steamdeck")
-        self.assertTrue(link.startswith("playtodecker://join?"))
+        self.assertTrue(link.startswith("playtogedeck://join?"))
         q = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)
         self.assertEqual(q, {"v": ["1"], "host": ["100.71.149.85"], "pin": ["0042"], "name": ["steamdeck"], "key": ["tskey-auth-x"]})
 

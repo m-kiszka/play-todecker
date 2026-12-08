@@ -91,7 +91,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
       try {
         const r = await action();
         setResult(r);
-        if (toast) toaster.toast({ title: r.ok ? "PlayTodecker" : "PlayTodecker: Error", body: r.message });
+        if (toast) toaster.toast({ title: r.ok ? "PlayTogedeck" : "PlayTogedeck: Error", body: r.message });
         await refresh();
       } finally {
         setBusy(false);

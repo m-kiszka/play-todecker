@@ -1,6 +1,6 @@
-// Package invite parses PlayTodecker invite links:
+// Package invite parses PlayTogedeck invite links:
 //
-//	playtodecker://join?v=1&host=100.71.149.85&pin=1234&name=steamdeck&key=tskey-auth-...
+//	playtogedeck://join?v=1&host=100.71.149.85&pin=1234&name=steamdeck&key=tskey-auth-...
 package invite
 
 import (
@@ -27,8 +27,8 @@ func Parse(link string) (Invite, error) {
 	link = strings.Join(strings.Fields(link), "")
 	link = strings.Trim(link, `"'<>`)
 	u, err := url.Parse(link)
-	if err != nil || u.Scheme != "playtodecker" || (u.Host != "join" && u.Opaque != "join") {
-		return Invite{}, errors.New("This is not a PlayTodecker invite link")
+	if err != nil || u.Scheme != "playtogedeck" || (u.Host != "join" && u.Opaque != "join") {
+		return Invite{}, errors.New("This is not a PlayTogedeck invite link")
 	}
 	q := u.Query()
 	if v := q.Get("v"); v != "1" {

@@ -15,7 +15,7 @@ import time
 import urllib.parse
 from typing import Awaitable, Callable, Optional, Tuple
 
-log = logging.getLogger("playtodecker")
+log = logging.getLogger("playtogedeck")
 
 SETUP_PORT = 47970
 SETUP_TTL_SECONDS = 15 * 60
@@ -27,7 +27,7 @@ SubmitHandler = Callable[[str, str], Awaitable[Tuple[bool, str]]]
 
 _PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PlayTodecker setup</title>
+<title>PlayTogedeck setup</title>
 <style>
 body{{font-family:system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1rem;background:#16181d;color:#e8e8e8}}
 h1{{font-size:1.4rem}} label{{display:block;margin-top:1rem}} input{{width:100%;padding:.5rem;margin-top:.3rem;
@@ -36,7 +36,7 @@ button{{margin-top:1.2rem;padding:.6rem 1.2rem;font-size:1rem;border:0;border-ra
 .msg{{padding:.8rem;border-radius:4px;margin-top:1rem}} .ok{{background:#1e4620}} .bad{{background:#5a1d1d}}
 small{{color:#aaa}}
 </style></head><body>
-<h1>PlayTodecker: Tailscale API access</h1>
+<h1>PlayTogedeck: Tailscale API access</h1>
 {message}
 <form method="post">
 <label>Code shown on the Deck<input name="code" inputmode="numeric" autocomplete="off" required></label>

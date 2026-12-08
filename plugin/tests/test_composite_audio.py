@@ -2,9 +2,9 @@ import unittest
 
 import conftest  # noqa: F401
 from fakes import FakeRunner
-from playtodecker.audio import AudioGuard
-from playtodecker.composite import CompositeForcer, parse_xprop_value
-from playtodecker.system import CommandResult
+from playtogedeck.audio import AudioGuard
+from playtogedeck.composite import CompositeForcer, parse_xprop_value
+from playtogedeck.system import CommandResult
 
 
 class ParseXpropTest(unittest.TestCase):

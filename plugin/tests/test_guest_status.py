@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 import conftest  # noqa: F401
-from playtodecker.guest_status import GuestLogWatcher, apply_line
+from playtogedeck.guest_status import GuestLogWatcher, apply_line
 
 INFO = "[2026-12-05 20:00:00.000]: Info: "
 

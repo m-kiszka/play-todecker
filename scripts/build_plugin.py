@@ -1,10 +1,10 @@
-"""Build the PlayTodecker Decky plugin zip.
+"""Build the PlayTogedeck Decky plugin zip.
 
 Usage (from the repository root):
     python scripts/build_plugin.py            # tests + frontend build + zip
     python scripts/build_plugin.py --skip-tests
 
-Output: out/PlayTodecker/ (staged plugin folder) and out/PlayTodecker-<version>.zip
+Output: out/PlayTogedeck/ (staged plugin folder) and out/PlayTogedeck-<version>.zip
 The zip is written with Python's zipfile so entries use '/' separators (PowerShell's
 Compress-Archive writes '\\', which breaks extraction on Linux).
 """
@@ -20,7 +20,7 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLUGIN = os.path.join(ROOT, "plugin")
 OUT = os.path.join(ROOT, "out")
-STAGE = os.path.join(OUT, "PlayTodecker")
+STAGE = os.path.join(OUT, "PlayTogedeck")
 
 FILES = ["main.py", "plugin.json", "package.json", "LICENSE", "THIRD_PARTY_NOTICES.md"]
 DIRS = ["py_modules"]
@@ -56,7 +56,7 @@ def main() -> int:
 
     with open(os.path.join(PLUGIN, "package.json"), encoding="utf-8") as fh:
         version = json.load(fh)["version"]
-    zip_path = os.path.join(OUT, f"PlayTodecker-{version}.zip")
+    zip_path = os.path.join(OUT, f"PlayTogedeck-{version}.zip")
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for folder, _dirs, files in os.walk(STAGE):
             for name in files:

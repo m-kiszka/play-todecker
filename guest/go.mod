@@ -1,4 +1,4 @@
-module github.com/m-kiszka/play-todecker/guest
+module github.com/m-kiszka/play-togedeck/guest
 
 go 1.27.4
 

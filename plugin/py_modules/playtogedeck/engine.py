@@ -58,7 +58,7 @@ def system_ssl_context(candidates: Sequence[str] = SYSTEM_CA_BUNDLES) -> ssl.SSL
 def default_download(url: str, dest: str, progress: Optional[ProgressCallback]) -> str:
     """Blocking download; returns the SHA-256 of what was written."""
     digest = hashlib.sha256()
-    request = urllib.request.Request(url, headers={"User-Agent": "PlayTodecker"})
+    request = urllib.request.Request(url, headers={"User-Agent": "PlayTogedeck"})
     context = system_ssl_context()
     with urllib.request.urlopen(request, timeout=60, context=context) as response, open(dest, "wb") as out:
         total = int(response.headers.get("Content-Length") or 0)

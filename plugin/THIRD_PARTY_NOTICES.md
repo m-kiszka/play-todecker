@@ -1,7 +1,7 @@
 # Third-party software
 
-PlayTodecker downloads and runs the following programs as separate processes.
-They are not part of PlayTodecker's MIT-licensed code and keep their own licenses.
+PlayTogedeck downloads and runs the following programs as separate processes.
+They are not part of PlayTogedeck's MIT-licensed code and keep their own licenses.
 
 ## Sunshine
 
@@ -11,7 +11,7 @@ They are not part of PlayTodecker's MIT-licensed code and keep their own license
 - Source code for this exact version:
   https://github.com/LizardByte/Sunshine/tree/v2026.914.233613
 - Downloaded with the "Download Sunshine" button into the plugin's runtime folder
-  (`~/homebrew/data/PlayTodecker/engine`); removed when the plugin is uninstalled.
+  (`~/homebrew/data/PlayTogedeck/engine`); removed when the plugin is uninstalled.
 
 ## Tailscale
 
@@ -21,8 +21,8 @@ They are not part of PlayTodecker's MIT-licensed code and keep their own license
   verified by SHA-256 before use; only the `tailscale` and `tailscaled` binaries are kept)
 - Source code for this exact version: https://github.com/tailscale/tailscale/tree/v1.106.4
 - Downloaded only when no Tailscale is installed on the Deck, with the "Download Tailscale" button,
-  into `~/homebrew/data/PlayTodecker/engine`; removed when the plugin is uninstalled.
-  Login state is kept in `~/homebrew/settings/PlayTodecker/tailscale`.
+  into `~/homebrew/data/PlayTogedeck/engine`; removed when the plugin is uninstalled.
+  Login state is kept in `~/homebrew/settings/PlayTogedeck/tailscale`.
 
 ## qrcode-generator (bundled in the frontend)
 

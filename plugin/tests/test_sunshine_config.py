@@ -2,7 +2,7 @@ import json
 import unittest
 
 import conftest  # noqa: F401  (sets sys.path)
-from playtodecker import sunshine_config as sc
+from playtogedeck import sunshine_config as sc
 
 
 class ManagedSettingsTest(unittest.TestCase):

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 import conftest  # noqa: F401
-from playtodecker.system import find_pids
+from playtogedeck.system import find_pids
 
 
 class FindPidsTest(unittest.TestCase):

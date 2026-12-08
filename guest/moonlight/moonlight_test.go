@@ -9,7 +9,7 @@ import (
 func TestCommandRunsInPortableDataDir(t *testing.T) {
 	old := DataDir
 	defer func() { DataDir = old }()
-	DataDir = filepath.Join(t.TempDir(), "PlayTodecker", "moonlight")
+	DataDir = filepath.Join(t.TempDir(), "PlayTogedeck", "moonlight")
 
 	cmd := command(nil, "Moonlight.exe", "list", "127.0.0.1")
 	if cmd.Dir != DataDir {

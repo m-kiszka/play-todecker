@@ -23,14 +23,14 @@ from .setup_server import SetupServer
 from .tailscale import GUEST_TAG, TailscaleManager
 from .tailscale_api import OAuthClient, TailscaleApi, TailscaleApiError, load_client, save_client
 
-log = logging.getLogger("playtodecker")
+log = logging.getLogger("playtogedeck")
 
 # The link (its Tailscale auth key) works for 15 minutes; a guest that joined in time can still be
 # auto-paired for a while after that. Only guest-tagged devices that know the PIN can use that window.
 INVITE_TTL_SECONDS = 15 * 60
 PAIRING_GRACE_SECONDS = 60 * 60
 APPROVE_POLL_SECONDS = 2.0
-LINK_SCHEME = "playtodecker"
+LINK_SCHEME = "playtogedeck"
 
 
 @dataclass
@@ -266,7 +266,7 @@ class InviteManager:
             # One open invite at a time: a pairing request is answered with exactly one PIN.
             await self._cancel_all_locked(api)
             try:
-                key = await asyncio.to_thread(api.create_auth_key, GUEST_TAG, INVITE_TTL_SECONDS, "PlayTodecker invite")
+                key = await asyncio.to_thread(api.create_auth_key, GUEST_TAG, INVITE_TTL_SECONDS, "PlayTogedeck invite")
             except TailscaleApiError as exc:
                 return {"ok": False, "message": str(exc)}
             pin = new_pin()

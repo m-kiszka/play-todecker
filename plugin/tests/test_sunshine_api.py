@@ -3,8 +3,8 @@ import json
 import unittest
 
 import conftest  # noqa: F401
-from playtodecker.credentials import Credentials
-from playtodecker.sunshine_api import SunshineApi, validate_pin
+from playtogedeck.credentials import Credentials
+from playtogedeck.sunshine_api import SunshineApi, validate_pin
 
 ID_OLD = "0" * 32
 ID_NEW = "abcdef0123456789abcdef0123456789"

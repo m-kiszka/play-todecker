@@ -1,4 +1,4 @@
-// PlayTodecker guest app: paste the invite from your friend, press Play.
+// PlayTogedeck guest app: paste the invite from your friend, press Play.
 package main
 
 import (
@@ -15,7 +15,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
-	"github.com/m-kiszka/play-todecker/guest/session"
+	"github.com/m-kiszka/play-togedeck/guest/session"
 )
 
 //go:embed frontend
@@ -33,14 +33,14 @@ func main() {
 	}
 
 	if err := registerLinkHandler(); err != nil {
-		log.Printf("could not register playtodecker:// links: %v", err)
+		log.Printf("could not register playtogedeck:// links: %v", err)
 	}
 
 	app := NewApp(&session.Session{Dir: dir, Logf: log.Printf})
 	sub, _ := fs.Sub(assets, "frontend")
 
 	err = wails.Run(&options.App{
-		Title:            "PlayTodecker",
+		Title:            "PlayTogedeck",
 		Width:            420,
 		Height:           560,
 		DisableResize:    true,
@@ -52,7 +52,7 @@ func main() {
 		},
 		OnShutdown: app.shutdown,
 		SingleInstanceLock: &options.SingleInstanceLock{
-			UniqueId: "playtodecker-guest-4c1d",
+			UniqueId: "playtogedeck-guest-4c1d",
 			OnSecondInstanceLaunch: func(data options.SecondInstanceData) {
 				app.HandleLink(data.Args)
 				app.focus()

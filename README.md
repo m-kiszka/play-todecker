@@ -1,6 +1,6 @@
-# PlayTodecker
+# PlayTogedeck
 
-<img src="guest/cmd/playtodecker/frontend/icon.png" alt="" width="96" align="right">
+<img src="guest/cmd/playtogedeck/frontend/icon.png" alt="" width="96" align="right">
 
 Parsec alternative for Steam Deck, since hosting from Linux is not available there.
 Stream a game from your Steam Deck to a friend's Windows PC over the internet, so you can play
@@ -22,9 +22,9 @@ AI coding assistant, then tested by hand on a real Steam Deck and Windows PCs.
 You need [Decky Loader](https://decky.xyz) and a free [Tailscale](https://tailscale.com) account.
 The plugin works in Game Mode only.
 
-1. Download `PlayTodecker-<version>.zip` from [Releases](../../releases) and install it in Decky
+1. Download `PlayTogedeck-<version>.zip` from [Releases](../../releases) and install it in Decky
    (Decky settings, Developer, install plugin from ZIP).
-2. Open PlayTodecker in the Quick Access menu, press **Download Sunshine (~40 MB)**, then **Start hosting**.
+2. Open PlayTogedeck in the Quick Access menu, press **Download Sunshine (~40 MB)**, then **Start hosting**.
 3. Under **Internet (Tailscale)** log in to your Tailscale account. Scanning the QR code with your phone
    is the easiest way. If the Deck already has Tailscale installed, the plugin uses that one.
 4. The first time, press **Set up invites** and follow [docs/host.md](docs/host.md). It takes a few
@@ -45,8 +45,8 @@ Worth knowing:
 
 ## Joining as the guest (Windows)
 
-1. Download `PlayTodecker-Guest-<version>.zip` from [Releases](../../releases), unzip it anywhere and
-   run `PlayTodecker.exe`. Windows may show a SmartScreen warning because the app isn't signed:
+1. Download `PlayTogedeck-Guest-<version>.zip` from [Releases](../../releases), unzip it anywhere and
+   run `PlayTogedeck.exe`. Windows may show a SmartScreen warning because the app isn't signed:
    click **More info**, then **Run anyway**.
 2. Paste the invite link and press **Join**. Once the app has run, clicking a link opens it too.
 3. Wait for the green dot and press **Play**. The first time takes a few seconds longer while the app
@@ -54,7 +54,7 @@ Worth knowing:
 4. To stop, press **End stream**, or Ctrl+Alt+Shift+Q in the stream window.
 
 Plug in your gamepad before you press **Play**. **Moonlight settings** opens Moonlight's own options
-(resolution, frame rate, gamepad). Settings live in `%AppData%\PlayTodecker`, so you can replace the
+(resolution, frame rate, gamepad). Settings live in `%AppData%\PlayTogedeck`, so you can replace the
 app folder with a newer version without pairing again.
 
 Runs on Windows 10 and 11. It needs the WebView2 runtime, which Windows 11 and an up-to-date
@@ -67,5 +67,5 @@ measurements from the real Deck.
 
 ## License
 
-PlayTodecker is [MIT](LICENSE). Sunshine, Moonlight and Tailscale are separate programs under their own
+PlayTogedeck is [MIT](LICENSE). Sunshine, Moonlight and Tailscale are separate programs under their own
 licenses. Their license texts and source links ship with the binaries.

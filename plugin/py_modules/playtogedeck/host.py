@@ -35,7 +35,7 @@ RESTART_DELAY_SECONDS = 2.0
 # Choices offered in the Quick Access Menu; 0 = no cap (Moonlight's own setting decides).
 BITRATE_CHOICES_MBPS = (0, 5, 10, 15, 20, 30)
 
-log = logging.getLogger("playtodecker")
+log = logging.getLogger("playtogedeck")
 
 
 @dataclass

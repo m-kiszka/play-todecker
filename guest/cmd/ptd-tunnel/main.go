@@ -1,6 +1,6 @@
-// ptd-tunnel is the command-line guest (for testing; friends use the PlayTodecker app).
+// ptd-tunnel is the command-line guest (for testing; friends use the PlayTogedeck app).
 //
-//	ptd-tunnel -invite "playtodecker://join?..."   first time: joins with the invite's key, pairs Moonlight
+//	ptd-tunnel -invite "playtogedeck://join?..."   first time: joins with the invite's key, pairs Moonlight
 //	ptd-tunnel                                     later: reconnects with the saved state
 package main
 
@@ -13,14 +13,14 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/m-kiszka/play-todecker/guest/invite"
-	"github.com/m-kiszka/play-todecker/guest/moonlight"
-	"github.com/m-kiszka/play-todecker/guest/session"
+	"github.com/m-kiszka/play-togedeck/guest/invite"
+	"github.com/m-kiszka/play-togedeck/guest/moonlight"
+	"github.com/m-kiszka/play-togedeck/guest/session"
 )
 
 func main() {
 	inviteLink := flag.String("invite", "", "invite link from the host (only needed the first time)")
-	stateFlag := flag.String("state", "", "state folder (default: %AppData%\\PlayTodecker\\guest)")
+	stateFlag := flag.String("state", "", "state folder (default: %AppData%\\PlayTogedeck\\guest)")
 	flag.Parse()
 
 	dir := *stateFlag

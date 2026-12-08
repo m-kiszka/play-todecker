@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from typing import Callable, Dict, List, Optional, Sequence
 
-from playtodecker.system import CommandResult
+from playtogedeck.system import CommandResult
 
 
 class FakeRunner:

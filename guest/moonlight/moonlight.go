@@ -13,7 +13,7 @@ import (
 // App is the Sunshine application the plugin configures (apps.json).
 const App = "Desktop"
 
-// DataDir holds Moonlight's settings, including its pairing (%AppData%\PlayTodecker\moonlight).
+// DataDir holds Moonlight's settings, including its pairing (%AppData%\PlayTogedeck\moonlight).
 //
 // Moonlight switches to portable mode when portable.dat is in its *working directory* (not next to the
 // exe) and then keeps Moonlight.ini there; otherwise it uses the registry, shared with an installed
@@ -26,7 +26,7 @@ func defaultDataDir() string {
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(base, "PlayTodecker", "moonlight")
+	return filepath.Join(base, "PlayTogedeck", "moonlight")
 }
 
 // prepareDataDir creates DataDir with portable.dat; "" means it could not (Moonlight then uses the registry).

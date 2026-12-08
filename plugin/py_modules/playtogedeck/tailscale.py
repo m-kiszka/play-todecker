@@ -22,12 +22,12 @@ from typing import Callable, Dict, List, Optional, Sequence
 from .engine import ProgressCallback, default_download
 from .system import Launcher, ProcessHandle, Runner, clean_env, kill_strays
 
-log = logging.getLogger("playtodecker")
+log = logging.getLogger("playtogedeck")
 
 SYSTEM_SOCKET = "/run/tailscale/tailscaled.sock"
 SYSTEM_CLI_CANDIDATES = ("/opt/tailscale/tailscale", "/usr/bin/tailscale", "/usr/sbin/tailscale")
 STATUS_CACHE_SECONDS = 2.0
-GUEST_TAG = "tag:playtodecker-guest"
+GUEST_TAG = "tag:playtogedeck-guest"
 LOGIN_TIMEOUT = "15m"
 
 

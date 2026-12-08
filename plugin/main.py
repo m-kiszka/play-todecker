@@ -1,4 +1,4 @@
-"""PlayTodecker Decky backend: thin glue between Decky Loader and `py_modules/playtodecker`."""
+"""PlayTogedeck Decky backend: thin glue between Decky Loader and `py_modules/playtogedeck`."""
 
 import asyncio
 import os
@@ -8,13 +8,13 @@ import socket
 
 import decky  # provided by Decky Loader at run time
 
-from playtodecker.audio import AudioGuard
-from playtodecker.composite import CompositeForcer
-from playtodecker.engine import EngineInstaller
-from playtodecker.host import HostController, HostPaths
-from playtodecker.invites import InviteManager, InviteStore
-from playtodecker.system import SubprocessLauncher, SubprocessRunner
-from playtodecker.tailscale import TailscaleInstaller, TailscaleManager, TailscalePaths
+from playtogedeck.audio import AudioGuard
+from playtogedeck.composite import CompositeForcer
+from playtogedeck.engine import EngineInstaller
+from playtogedeck.host import HostController, HostPaths
+from playtogedeck.invites import InviteManager, InviteStore
+from playtogedeck.system import SubprocessLauncher, SubprocessRunner
+from playtogedeck.tailscale import TailscaleInstaller, TailscaleManager, TailscalePaths
 
 
 def _build_tailscale() -> TailscaleManager:
@@ -68,17 +68,17 @@ class Plugin:
             host=self.host,
             deck_name=socket.gethostname() or "steamdeck",
         )
-        decky.logger.info("PlayTodecker loaded")
+        decky.logger.info("PlayTogedeck loaded")
 
     async def _unload(self):
         # Never leave Sunshine running or gamescope forced into composition after the plugin goes away.
         await self._stop_all()
-        decky.logger.info("PlayTodecker unloaded")
+        decky.logger.info("PlayTogedeck unloaded")
 
     async def _uninstall(self):
         await self._stop_all()
         shutil.rmtree(os.path.join(decky.DECKY_PLUGIN_RUNTIME_DIR, "engine"), ignore_errors=True)
-        decky.logger.info("PlayTodecker uninstalled; engine removed")
+        decky.logger.info("PlayTogedeck uninstalled; engine removed")
 
     async def _stop_all(self):
         # In parallel: Decky may not wait long for _unload.

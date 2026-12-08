@@ -6,8 +6,8 @@ and Go 1.27+ for the guest app (`winget install GoLang.Go`).
 ## Plugin
 
 ```bash
-python scripts/build_plugin.py          # unit tests + frontend build + out/PlayTodecker-<version>.zip
-python scripts/deploy.py <deck-ip>      # copy to ~/homebrew/plugins/PlayTodecker and restart Decky
+python scripts/build_plugin.py          # unit tests + frontend build + out/PlayTogedeck-<version>.zip
+python scripts/deploy.py <deck-ip>      # copy to ~/homebrew/plugins/PlayTogedeck and restart Decky
 ```
 
 Backend tests only: `cd plugin && python -m unittest discover -s tests`.
@@ -15,12 +15,12 @@ Backend tests only: `cd plugin && python -m unittest discover -s tests`.
 ## Guest app
 
 ```bash
-python scripts/build_guest.py   # go vet + tests, app + portable Moonlight -> out/PlayTodecker-Guest-<version>.zip
+python scripts/build_guest.py   # go vet + tests, app + portable Moonlight -> out/PlayTogedeck-Guest-<version>.zip
 ```
 
 The build embeds the icon, version info and DPI manifest with
 [go-winres](https://github.com/tc-hib/go-winres) (pinned version, fetched by `go run`).
-Close PlayTodecker and Moonlight first: the script refuses to replace files that are in use.
+Close PlayTogedeck and Moonlight first: the script refuses to replace files that are in use.
 
 Command-line tunnel for testing:
 

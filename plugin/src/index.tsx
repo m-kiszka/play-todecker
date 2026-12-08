@@ -63,7 +63,7 @@ function useHostStatus(): [HostStatus | null, (s: HostStatus) => void] {
 
 // The modal closes the Quick Access Menu, so results are also shown as a toast.
 function notify(result: ActionResult) {
-  toaster.toast({ title: result.ok ? "PlayTodecker" : "PlayTodecker: Error", body: result.message, duration: 8000 });
+  toaster.toast({ title: result.ok ? "PlayTogedeck" : "PlayTogedeck: Error", body: result.message, duration: 8000 });
 }
 
 function ResultRow({ result }: { result: ActionResult | null }) {
@@ -417,8 +417,8 @@ function Content() {
 }
 
 export default definePlugin(() => ({
-  name: "PlayTodecker",
-  titleView: <div className={staticClasses.Title}>PlayTodecker</div>,
+  name: "PlayTogedeck",
+  titleView: <div className={staticClasses.Title}>PlayTogedeck</div>,
   content: <Content />,
   icon: <FaGamepad />,
 }));

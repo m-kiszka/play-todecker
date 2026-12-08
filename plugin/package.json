@@ -1,6 +1,6 @@
 {
-  "name": "play-todecker",
-  "version": "0.1.1",
+  "name": "play-togedeck",
+  "version": "0.2.0",
   "description": "Stream games from your Steam Deck to a friend's Windows PC.",
   "type": "module",
   "scripts": {
@@ -11,7 +11,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/m-kiszka/play-todecker.git"
+    "url": "git+https://github.com/m-kiszka/play-togedeck.git"
   },
   "author": "m-kiszka",
   "license": "MIT",

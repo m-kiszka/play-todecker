@@ -1,6 +1,6 @@
 # Tests and builds both packages on every push to main and on pull requests.
 # Pushing a tag vX.Y.Z (matching plugin/package.json "version") also publishes a GitHub release with
-# PlayTodecker-X.Y.Z.zip (Decky plugin), PlayTodecker-Guest-X.Y.Z.zip (Windows guest app) and SHA256SUMS.txt.
+# PlayTogedeck-X.Y.Z.zip (Decky plugin), PlayTogedeck-Guest-X.Y.Z.zip (Windows guest app) and SHA256SUMS.txt.
 name: Build
 
 on:
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: plugin
-          path: out/PlayTodecker-*.zip
+          path: out/PlayTogedeck-*.zip
           if-no-files-found: error
 
   guest:
@@ -50,7 +50,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: guest
-          path: out/PlayTodecker-Guest-*.zip
+          path: out/PlayTogedeck-Guest-*.zip
           if-no-files-found: error
 
   release:
@@ -79,4 +79,4 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --title "PlayTodecker $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "PlayTogedeck $GITHUB_REF_NAME" --generate-notes

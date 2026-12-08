@@ -16,8 +16,8 @@ import (
 
 	"tailscale.com/tsnet"
 
-	"github.com/m-kiszka/play-todecker/guest/invite"
-	"github.com/m-kiszka/play-todecker/guest/tunnel"
+	"github.com/m-kiszka/play-togedeck/guest/invite"
+	"github.com/m-kiszka/play-togedeck/guest/tunnel"
 )
 
 // ListenIP is where Moonlight connects; the forwarder relays it to the host.
@@ -52,7 +52,7 @@ func DefaultDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "PlayTodecker", "guest"), nil
+	return filepath.Join(base, "PlayTogedeck", "guest"), nil
 }
 
 func (s *Session) logf(format string, args ...any) {

@@ -1,4 +1,4 @@
-# PlayTodecker plan
+# PlayTogedeck plan
 
 ## Goal
 
@@ -22,7 +22,7 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
 ## Architecture
 
 - `plugin/`: Decky plugin. React/TS frontend (`@decky/ui`), Python backend (Python 3.11 compatible,
-  no third-party deps). Testable logic lives in `plugin/py_modules/playtodecker/`.
+  no third-party deps). Testable logic lives in `plugin/py_modules/playtogedeck/`.
 - Sunshine ships as a pinned AppImage in the plugin folder (extracted with `--appimage-extract`,
   no FUSE), runs as root with the plugin's own `sunshine.conf`, credentials and paired clients.
 - Tailscale: reuse an existing install (`/opt/tailscale`) or ship official binaries in the plugin folder.
@@ -47,7 +47,7 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    Tests: `tailscale status --json` parsing.
 4. **Guest app.** Decided 2026-12-05:
    - Invites: the plugin mints a single-use, pre-authorized, ephemeral Tailscale auth key tagged
-     `tag:playtodecker-guest` (Tailscale OAuth client, scope `auth_keys`), bundles it with the Deck's
+     `tag:playtogedeck-guest` (Tailscale OAuth client, scope `auth_keys`), bundles it with the Deck's
      100.x address and a random pairing PIN into an invite link, shown as a QR code in the QAM.
    - Access: the host pastes a policy snippet once (the plugin never edits the tailnet policy):
      guests may only reach Sunshine's ports on the Deck.
@@ -61,8 +61,8 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    - 4a DONE 2026-12-06 (+3 ms over the LAN path). 4b DONE 2026-12-06 on the Deck: setup page, invite QR,
      auto-pairing via `Moonlight.exe pair --pin`, reconnect without invite, removed guest cannot rejoin
      (the guest must never show Tailscale's interactive login URL - fails with "ask for a new invite").
-   - 4c DONE 2026-12-06 on the Deck + laptop: `guest/cmd/playtodecker` (Wails window, paste or click
-     a `playtodecker://` link, Play = pair once + stream, saved host reconnects at start, removed guest gets
+   - 4c DONE 2026-12-06 on the Deck + laptop: `guest/cmd/playtogedeck` (Wails window, paste or click
+     a `playtogedeck://` link, Play = pair once + stream, saved host reconnects at start, removed guest gets
      "ask for a new invite"), `scripts/build_guest.py` packages it with the pinned Moonlight portable 6.2.0.
      Moonlight's CLI `pair` waits for OK on its result dialog and always exits 0: the window stays visible
      and `Moonlight.exe list <host>` (exit 0 only when paired) verifies the result.
@@ -80,6 +80,6 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
    - DONE: host bitrate cap (Sunshine `max_bitrate`, Kbps, min(Moonlight request, cap)). Measured on the laptop's
      Wi-Fi: cap 5 Mbps -> ~10 Mb/s on the wire, no cap (Moonlight asks ~20) -> ~24 Mb/s. Changing it while hosting
      restarts Sunshine, the guest presses Play again.
-   - DONE: Moonlight runs with its working directory in %AppData%\PlayTodecker\moonlight holding portable.dat
+   - DONE: Moonlight runs with its working directory in %AppData%\PlayTogedeck\moonlight holding portable.dat
      (Moonlight looks for portable.dat in the cwd, not next to the exe; without it settings go to the
      registry shared with an installed Moonlight). Pairing survives replacing the app folder.

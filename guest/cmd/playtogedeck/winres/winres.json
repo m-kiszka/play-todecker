@@ -8,10 +8,10 @@
     "#1": {
       "0409": {
         "identity": {
-          "name": "PlayTodecker.Guest",
+          "name": "PlayTogedeck.Guest",
           "version": "0.0.0.0"
         },
-        "description": "PlayTodecker guest app",
+        "description": "PlayTogedeck guest app",
         "minimum-os": "win10",
         "execution-level": "as invoker",
         "ui-access": false,
@@ -38,11 +38,11 @@
         },
         "info": {
           "0409": {
-            "CompanyName": "PlayTodecker",
-            "FileDescription": "PlayTodecker guest app",
+            "CompanyName": "PlayTogedeck",
+            "FileDescription": "PlayTogedeck guest app",
             "LegalCopyright": "MIT License",
-            "OriginalFilename": "PlayTodecker.exe",
-            "ProductName": "PlayTodecker"
+            "OriginalFilename": "PlayTogedeck.exe",
+            "ProductName": "PlayTogedeck"
           }
         }
       }

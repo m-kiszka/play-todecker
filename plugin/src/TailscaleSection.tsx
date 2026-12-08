@@ -150,7 +150,7 @@ export function TailscaleSection({ hosting }: { hosting: boolean }) {
           label="Tailscale"
           description={
             managed
-              ? `Managed by PlayTodecker (${status.version})`
+              ? `Managed by PlayTogedeck (${status.version})`
               : "Using the Tailscale already installed on this Deck"
           }
         >

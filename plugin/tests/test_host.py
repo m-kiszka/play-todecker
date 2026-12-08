@@ -5,13 +5,13 @@ import unittest
 
 import conftest  # noqa: F401
 from fakes import FakeInstaller, FakeLauncher, FakeRunner
-from playtodecker import host as host_mod
-from playtodecker import sunshine_config
-from playtodecker.audio import AudioGuard
-from playtodecker.composite import CompositeForcer
-from playtodecker.engine import EngineError
-from playtodecker.host import HostController, HostPaths
-from playtodecker.system import CommandResult
+from playtogedeck import host as host_mod
+from playtogedeck import sunshine_config
+from playtogedeck.audio import AudioGuard
+from playtogedeck.composite import CompositeForcer
+from playtogedeck.engine import EngineError
+from playtogedeck.host import HostController, HostPaths
+from playtogedeck.system import CommandResult
 
 
 def deck_responder(argv):

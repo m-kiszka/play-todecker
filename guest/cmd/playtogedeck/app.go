@@ -11,9 +11,9 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
-	"github.com/m-kiszka/play-todecker/guest/invite"
-	"github.com/m-kiszka/play-todecker/guest/moonlight"
-	"github.com/m-kiszka/play-todecker/guest/session"
+	"github.com/m-kiszka/play-togedeck/guest/invite"
+	"github.com/m-kiszka/play-togedeck/guest/moonlight"
+	"github.com/m-kiszka/play-togedeck/guest/session"
 )
 
 // Phases shown by the UI.
@@ -113,7 +113,7 @@ func (a *App) SubmitInvite(link string) string {
 // HandleLink is used for links that open the app (command line / second instance).
 func (a *App) HandleLink(args []string) {
 	for _, arg := range args {
-		if strings.HasPrefix(strings.ToLower(strings.Trim(arg, `"`)), "playtodecker:") {
+		if strings.HasPrefix(strings.ToLower(strings.Trim(arg, `"`)), "playtogedeck:") {
 			if msg := a.SubmitInvite(arg); msg != "" {
 				a.set(func(st *State) { st.Error = msg })
 			}
