@@ -88,3 +88,20 @@ Minimal installs: the host installs Decky Loader + this plugin; the guest instal
      the plugin only unpairs Sunshine pairings it made for guests (`guest-pairings.json`); Moonlight streams
      with `--audio-on-host --no-mute-on-focus-loss` (sound on both sides); in-window "Use a different invite"
      confirmation.
+6. **Direct mode (public IP, no Tailscale).** Planned 2026-12-08. Sunshine opens its ports on the router with
+   UPnP while hosting; the invite carries the Deck's public IP + PIN; Tailscale stays for hosts without a public
+   IP (CGNAT) or UPnP.
+   - D1 manual test, no code: `upnp = on`, plain Moonlight over a phone hotspot to the public IP; check latency,
+     which ports Sunshine maps (47990 must not be mapped) and that the mappings go away on Stop hosting.
+   - D2 plugin: Connection setting (Tailscale / Direct); `upnp = on`; WAN IP from the router via UPnP vs public
+     IP to detect CGNAT; invite `v=2&mode=direct`; anyone on the internet can start a pairing, so auto-approval
+     stops after 3 failed attempts per invite and only within the 15 minutes of the link (no grace hour).
+   - D3 guest app: one connection interface for Tailscale and direct sessions; reachability check before Play;
+     "ask for a new invite" when the host's IP changed.
+   - D4 README (which mode when) and a test over the internet.
+7. **Linux guest.** Planned 2026-12-08, variant to be chosen:
+   - A desktop app: the Wails app built for Linux (CI on Ubuntu, needs libwebkit2gtk-4.1), pinned Moonlight
+     AppImage extracted on first run, Moonlight settings isolated with XDG_CONFIG_HOME, `playtogedeck://` via a
+     .desktop file + xdg-mime, tar.gz package.
+   - B guest mode in the plugin for a friend with a Deck: link pasted through a LAN page, ptd-tunnel (tsnet) run
+     by the plugin, Moonlight Flatpak launched as a Steam shortcut in Game Mode. Much more work than A.
