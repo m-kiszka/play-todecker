@@ -5,7 +5,7 @@
 Parsec alternative for Steam Deck, since hosting from Linux is not available there.
 Stream a game from your Steam Deck to a friend's Windows PC over the internet, so you can play
 together.
-Works for non-Steam games and emulators.
+Works for non-Steam games and emulators too.
 
 It has two parts:
 
