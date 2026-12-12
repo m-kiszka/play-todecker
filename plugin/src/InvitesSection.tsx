@@ -126,10 +126,31 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
   }
 
   const invite = status.invites[0];
+  const direct = status.mode === "direct";
+  const ready = direct || (status.configured && !status.setup.active);
+  const inviteHint = !hosting
+    ? "Start hosting first."
+    : status.can_invite
+      ? "Creates a link valid for 15 minutes, usable once."
+      : direct
+        ? status.direct?.problem || "Checking your router…"
+        : "Tailscale on the Deck must be connected.";
 
   return (
     <PanelSection title="Guests">
-      {!status.configured && !status.setup.active && (
+      {direct && hosting && (
+        <PanelSectionRow>
+          {status.direct?.ready ? (
+            <Field label="Internet address" description="Ports are open on your router. Friends connect to this address.">
+              {status.direct.public_ip}
+            </Field>
+          ) : (
+            <Field label="Router" description={status.direct?.problem || "Checking your router…"} />
+          )}
+        </PanelSectionRow>
+      )}
+
+      {!direct && !status.configured && !status.setup.active && (
         <>
           <PanelSectionRow>
             <Field
@@ -145,7 +166,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
         </>
       )}
 
-      {status.setup.active && (
+      {!direct && status.setup.active && (
         <>
           <PanelSectionRow>
             <Field
@@ -171,7 +192,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
         </>
       )}
 
-      {status.configured && !status.setup.active && (
+      {ready && (
         <>
           {!invite && (
             <PanelSectionRow>
@@ -179,13 +200,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
                 layout="below"
                 disabled={busy || !hosting || !status.can_invite}
                 onClick={() => act(createInvite)}
-                description={
-                  !hosting
-                    ? "Start hosting first."
-                    : !status.can_invite
-                      ? "Tailscale on the Deck must be connected."
-                      : "Creates a link valid for 15 minutes, usable once."
-                }
+                description={inviteHint}
               >
                 Invite a guest
               </ButtonItem>
@@ -239,6 +254,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
             </PanelSectionRow>
           ))}
 
+          {!direct && (
           <PanelSectionRow>
             <ButtonItem
               layout="below"
@@ -255,6 +271,7 @@ export function InvitesSection({ hosting }: { hosting: boolean }) {
               Forget API access
             </ButtonItem>
           </PanelSectionRow>
+          )}
         </>
       )}
 

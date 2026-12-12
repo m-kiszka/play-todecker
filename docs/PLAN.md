@@ -108,6 +108,9 @@ connection modes must not depend on Decky, so a desktop host app can share them.
    - D3 guest app: one connection interface for Tailscale and direct sessions; reachability check before Play;
      "ask for a new invite" when the host's IP changed.
    - D4 README (which mode when) and a test over the internet.
+   - D2-D4 code done 2026-12-12 (default stays Tailscale, chosen by the user): Connection dropdown, `upnp.py` +
+     `direct.py` (router WAN IP, CGNAT check, Sunshine mappings to the Deck), v2 links, guest app direct
+     sessions. Waiting for the Deck + hotspot test.
 7. **Linux guest.** Planned 2026-12-08, variant to be chosen:
    - A desktop app: the Wails app built for Linux (CI on Ubuntu, needs libwebkit2gtk-4.1), pinned Moonlight
      AppImage extracted on first run, Moonlight settings isolated with XDG_CONFIG_HOME, `playtogedeck://` via a

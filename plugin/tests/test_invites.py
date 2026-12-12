@@ -131,6 +131,15 @@ class FakeHost:
     def __init__(self):
         self.sunshine = FakeSunshine()
         self.running = True
+        self.mode = "tailscale"
+        self.lan_ip = "192.168.31.14"
+
+    @property
+    def state(self):
+        return "running" if self.running else "idle"
+
+    def connection_mode(self):
+        return self.mode
 
     def sunshine_api(self):
         return self.sunshine if self.running else None

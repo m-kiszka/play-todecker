@@ -35,6 +35,17 @@ The plugin works in Game Mode only.
 After that your friend can reconnect whenever you're hosting, no new invite needed.
 **Remove** next to their name cuts them off for good.
 
+### Without Tailscale: direct connection
+
+If your internet connection has a public IP address and your router has UPnP turned on, you can skip
+Tailscale: set **Connection** to **Direct (public IP)** and press **Invite a guest**. While you host, your
+router opens the streaming ports (not Sunshine's settings page) and closes them when you stop. The plugin
+tells you if your router doesn't allow it or your provider gives you no public IP (CGNAT); then stay with
+Tailscale.
+
+A direct invite also works for 15 minutes and once. After three wrong pairing attempts it is cancelled.
+To cut a direct guest off, remove them under **Paired devices**. Your friend sees your public IP address.
+
 Worth knowing:
 
 - **Max bitrate** limits the stream. Over the internet, set it to about half of your upload speed.

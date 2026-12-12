@@ -12,7 +12,9 @@ from typing import Dict, Iterable, List
 WEB_UI_PORT = 47990
 
 
-def managed_settings(apps_path: str, extra_origins: Iterable[str] = (), max_bitrate_mbps: int = 0) -> Dict[str, str]:
+def managed_settings(
+    apps_path: str, extra_origins: Iterable[str] = (), max_bitrate_mbps: int = 0, upnp: bool = False
+) -> Dict[str, str]:
     """Settings validated on the Steam Deck (see docs/PLAN.md, stage 0 findings)."""
     settings = {
         # The Qt tray icon crashes Sunshine in Game Mode (no X display for root).
@@ -28,6 +30,8 @@ def managed_settings(apps_path: str, extra_origins: Iterable[str] = (), max_bitr
         # Cap on the bitrate the guest's Moonlight asks for, in Kbps (0 = no cap): the host's upload is
         # usually the bottleneck when streaming over the internet.
         "max_bitrate": str(max(0, int(max_bitrate_mbps)) * 1000),
+        # Direct mode: Sunshine opens its stream ports (not the web UI's 47990) on the router while it runs.
+        "upnp": "on" if upnp else "off",
     }
     origins = sorted({o for o in extra_origins if o})
     if origins:

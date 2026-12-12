@@ -11,7 +11,7 @@ import decky  # provided by Decky Loader at run time
 from playtogedeck.audio import AudioGuard
 from playtogedeck.composite import CompositeForcer
 from playtogedeck.engine import EngineInstaller
-from playtogedeck.host import HostController, HostPaths
+from playtogedeck.host import TAILSCALE, HostController, HostPaths
 from playtogedeck.invites import InviteManager, InviteStore
 from playtogedeck.system import SubprocessLauncher, SubprocessRunner
 from playtogedeck.tailscale import TailscaleInstaller, TailscaleManager, TailscalePaths
@@ -97,7 +97,8 @@ class Plugin:
         try:
             status = await self.host.start()
             if status.get("state") == "running":
-                await self.tailscale.start()
+                if self.host.connection_mode() == TAILSCALE:
+                    await self.tailscale.start()
                 self.invites.start()
             else:
                 decky.logger.info("Hosting not running after start (%s): invites stay off", status.get("state"))
@@ -124,6 +125,20 @@ class Plugin:
         await self.invites.stop()
         await self.tailscale.stop()
         return await self.host.stop()
+
+    async def set_connection_mode(self, mode: str) -> dict:
+        changed = mode != self.host.connection_mode()
+        result = await self.host.set_connection_mode(mode)
+        decky.logger.info("set_connection_mode(%s): %s", mode, result)
+        if result.get("ok") and changed:
+            # An open invite was made for the other mode.
+            await self.invites.cancel_all()
+            if self.host.status().get("state") == "running":
+                if mode == TAILSCALE:
+                    await self.tailscale.start()
+                else:
+                    await self.tailscale.stop()
+        return result
 
     async def get_credentials(self) -> dict:
         creds = self.host.credentials()

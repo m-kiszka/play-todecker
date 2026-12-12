@@ -20,6 +20,8 @@ import {
   pairGuest,
   setCredentials,
   setMaxBitrate,
+  setConnectionMode,
+  ConnectionMode,
   startHosting,
   stopHosting,
   unpairClient,
@@ -325,6 +327,25 @@ function Content() {
     }
   };
 
+  const changeConnection = async (mode: ConnectionMode) => {
+    if (mode === status.connection_mode) return;
+    const yes = await askConfirm(
+      "Change connection?",
+      mode === "direct"
+        ? "Friends will connect straight to your public IP; your router opens the ports while you host. Open invites are cancelled and friends who joined through Tailscale need a new invite."
+        : "Friends will join through your Tailscale network. Open invites are cancelled and friends who connected directly need a new invite.",
+      "Change",
+    );
+    if (!yes) return;
+    setBusy(true);
+    try {
+      notify(await setConnectionMode(mode));
+      setStatus(await getStatus());
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const isActive = ["starting", "running"].includes(status.state);
   const isTransitioning = ["installing", "starting", "stopping"].includes(status.state);
   const stateText =
@@ -382,6 +403,23 @@ function Content() {
             onChange={(option) => changeBitrate(option.data as number)}
           />
         </PanelSectionRow>
+        <PanelSectionRow>
+          <DropdownItem
+            label="Connection"
+            description={
+              status.connection_mode === "direct"
+                ? "Friends connect straight to your public IP. Needs a router with UPnP."
+                : "Friends join through your Tailscale network."
+            }
+            disabled={busy || isTransitioning}
+            rgOptions={[
+              { data: "tailscale", label: "Tailscale" },
+              { data: "direct", label: "Direct (public IP)" },
+            ]}
+            selectedOption={status.connection_mode}
+            onChange={(option) => changeConnection(option.data as ConnectionMode)}
+          />
+        </PanelSectionRow>
         {status.error && (
           <PanelSectionRow>
             <Field label="Error" description={status.error} />
@@ -396,7 +434,7 @@ function Content() {
         </>
       )}
 
-      <TailscaleSection hosting={status.state === "running"} />
+      {status.connection_mode === "tailscale" && <TailscaleSection hosting={status.state === "running"} />}
 
       <InvitesSection hosting={status.state === "running"} />
 

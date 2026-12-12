@@ -13,7 +13,10 @@ export interface HostStatus {
   guests_connected: number;
   max_bitrate_mbps: number; // 0 = no cap
   bitrate_choices_mbps: number[];
+  connection_mode: ConnectionMode;
 }
+
+export type ConnectionMode = "tailscale" | "direct";
 
 export interface Credentials {
   username: string;
@@ -32,6 +35,7 @@ export interface ActionResult {
 
 export const downloadEngine = callable<[], HostStatus>("download_engine");
 export const setMaxBitrate = callable<[mbps: number], ActionResult>("set_max_bitrate");
+export const setConnectionMode = callable<[mode: ConnectionMode], ActionResult>("set_connection_mode");
 export const setCredentials = callable<[username: string, password: string], ActionResult>("set_credentials");
 export const pairGuest = callable<[pin: string, name: string], ActionResult>("pair_guest");
 
@@ -94,7 +98,16 @@ export interface OpenInvite {
   expires_in: number;
 }
 
+export interface DirectStatus {
+  public_ip: string;
+  ports_open: boolean;
+  ready: boolean;
+  problem: string;
+}
+
 export interface InvitesStatus {
+  mode: ConnectionMode;
+  direct: DirectStatus | null;
   configured: boolean;
   setup: { active: boolean; url: string; code: string; seconds_left: number };
   invites: OpenInvite[];

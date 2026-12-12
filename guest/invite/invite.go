@@ -1,6 +1,7 @@
 // Package invite parses PlayTogedeck invite links:
 //
-//	playtogedeck://join?v=1&host=100.71.149.85&pin=1234&name=steamdeck&key=tskey-auth-...
+//	playtogedeck://join?v=1&host=100.71.149.85&pin=1234&name=steamdeck&key=tskey-auth-...   (Tailscale)
+//	playtogedeck://join?v=2&mode=direct&host=185.131.163.4&pin=1234&name=steamdeck          (direct)
 package invite
 
 import (
@@ -12,12 +13,19 @@ import (
 	"strings"
 )
 
+// Connection modes.
+const (
+	ModeTailscale = "tailscale" // join the host's tailnet with the auth key, Moonlight goes through the tunnel
+	ModeDirect    = "direct"    // Moonlight connects straight to the host's public IP (ports opened with UPnP)
+)
+
 // Invite is what the host's plugin put into the link.
 type Invite struct {
-	Host    string // the Deck's Tailscale IPv4 address
+	Mode    string
+	Host    string // the Deck's Tailscale IPv4 address, or its public IPv4 address in direct mode
 	PIN     string // 4-digit Moonlight pairing PIN the plugin auto-approves
 	Name    string // the Deck's name, for display
-	AuthKey string // single-use Tailscale auth key that tags this device as a guest
+	AuthKey string // single-use Tailscale auth key that tags this device as a guest (Tailscale mode only)
 }
 
 var pinRE = regexp.MustCompile(`^\d{4}$`)
@@ -31,17 +39,22 @@ func Parse(link string) (Invite, error) {
 		return Invite{}, errors.New("This is not a PlayTogedeck invite link")
 	}
 	q := u.Query()
-	if v := q.Get("v"); v != "1" {
+	inv := Invite{Host: q.Get("host"), PIN: q.Get("pin"), Name: q.Get("name"), AuthKey: q.Get("key")}
+	switch v := q.Get("v"); {
+	case v == "1":
+		inv.Mode = ModeTailscale
+	case v == "2" && q.Get("mode") == ModeDirect:
+		inv.Mode, inv.AuthKey = ModeDirect, ""
+	default:
 		return Invite{}, fmt.Errorf("Unsupported invite version %q, update the app", v)
 	}
-	inv := Invite{Host: q.Get("host"), PIN: q.Get("pin"), Name: q.Get("name"), AuthKey: q.Get("key")}
 	if addr, err := netip.ParseAddr(inv.Host); err != nil || !addr.Is4() {
 		return Invite{}, errors.New("The invite has no valid host address")
 	}
 	if !pinRE.MatchString(inv.PIN) {
 		return Invite{}, errors.New("The invite has no valid PIN")
 	}
-	if !strings.HasPrefix(inv.AuthKey, "tskey-") {
+	if inv.Mode == ModeTailscale && !strings.HasPrefix(inv.AuthKey, "tskey-") {
 		return Invite{}, errors.New("The invite has no valid key")
 	}
 	if inv.Name == "" {

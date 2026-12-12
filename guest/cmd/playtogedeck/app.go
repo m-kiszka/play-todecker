@@ -30,7 +30,7 @@ const (
 type State struct {
 	Phase   string `json:"phase"`
 	Host    string `json:"host"`
-	Path    string `json:"path"` // direct / peer-relay / relay / connecting / ""
+	Path    string `json:"path"` // direct / peer-relay / relay / connecting / public-ip / ""
 	Message string `json:"message"`
 	Error   string `json:"error"`
 }
@@ -132,7 +132,7 @@ func (a *App) connect(inv *invite.Invite) {
 	host, err := a.session.Start(a.ctx, inv)
 	if err != nil {
 		log.Printf("connect: %v", err)
-		if errors.Is(err, session.ErrNeedsInvite) || inv != nil {
+		if errors.Is(err, session.ErrNeedsInvite) || (inv != nil && !errors.Is(err, session.ErrUnreachable)) {
 			// Removed by the host, or the first join with this invite failed: back to the invite screen.
 			if inv == nil {
 				a.session.Forget()
@@ -176,13 +176,13 @@ func (a *App) Play() string {
 			a.set(func(st *State) {
 				st.Phase, st.Error, st.Message = PhasePairing, "", "Pairing with the Steam Deck. Click OK in the Moonlight window when it says pairing completed."
 			})
-			if err := moonlight.Pair(a.ctx, exe, session.ListenIP, host.PIN); err != nil {
+			if err := moonlight.Pair(a.ctx, exe, a.session.MoonlightHost(), host.PIN); err != nil {
 				a.set(func(st *State) { st.Phase, st.Message, st.Error = PhaseConnected, "", err.Error() })
 				return
 			}
 			a.session.MarkPaired()
 		}
-		cmd, err := moonlight.StartStream(exe, session.ListenIP)
+		cmd, err := moonlight.StartStream(exe, a.session.MoonlightHost())
 		if err != nil {
 			a.set(func(st *State) { st.Error = "Could not start Moonlight: " + err.Error() })
 			return

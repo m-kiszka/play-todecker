@@ -267,6 +267,21 @@ class HostControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(host.state, host_mod.RUNNING)
         self.assertIn("max_bitrate = 20000", self.conf().splitlines())
 
+    async def test_connection_mode_defaults_to_tailscale_and_direct_turns_upnp_on(self):
+        host = self.make()
+        self.assertEqual(host.status()["connection_mode"], "tailscale")
+        await host.start()
+        self.assertIn("upnp = off", self.conf().splitlines())
+        first = self.launcher.processes[0]
+        result = await host.set_connection_mode("direct")
+        await self.settle()
+        self.assertTrue(result["ok"], result["message"])
+        self.assertTrue(first.stopped)
+        self.assertEqual(host.connection_mode(), "direct")
+        self.assertIn("upnp = on", self.conf().splitlines())
+        self.assertFalse((await host.set_connection_mode("magic"))["ok"])
+        self.assertEqual(host.connection_mode(), "direct")
+
     async def test_set_max_bitrate_rejects_unknown_values(self):
         host = self.make()
         self.assertFalse((await host.set_max_bitrate(7))["ok"])

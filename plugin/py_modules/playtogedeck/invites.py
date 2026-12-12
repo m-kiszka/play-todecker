@@ -1,9 +1,13 @@
-"""Guest invites over Tailscale.
+"""Guest invites, over Tailscale or direct to the host's public IP.
 
-An invite is a link with a single-use Tailscale auth key (tags the guest's device), the Deck's
+Tailscale: the link carries a single-use Tailscale auth key (tags the guest's device), the Deck's
 Tailscale address and a random 4-digit pairing PIN. The guest app joins the tailnet with the key and
 runs `moonlight pair 127.0.0.1 --pin <PIN>`; while an invite is open the plugin answers that pairing
 request with the same PIN - but only when it comes from a guest-tagged device.
+
+Direct: the link carries the host's public IP and the PIN; Moonlight pairs with the public IP. Anyone on
+the internet can start a pairing then, so a direct invite is answered only while its link is valid and is
+cancelled after MAX_PAIRING_FAILURES wrong attempts (the PIN has only 4 digits).
 """
 
 from __future__ import annotations
@@ -18,10 +22,12 @@ import urllib.parse
 from dataclasses import asdict, dataclass
 from typing import Awaitable, Callable, Dict, List, Optional
 
-from .host import HostController
+from .direct import DirectChecker
+from .host import DIRECT, RUNNING, TAILSCALE, HostController
 from .setup_server import SetupServer
 from .tailscale import GUEST_TAG, TailscaleManager
 from .tailscale_api import OAuthClient, TailscaleApi, TailscaleApiError, load_client, save_client
+from .upnp import is_public_ipv4
 
 log = logging.getLogger("playtogedeck")
 
@@ -30,6 +36,7 @@ log = logging.getLogger("playtogedeck")
 INVITE_TTL_SECONDS = 15 * 60
 PAIRING_GRACE_SECONDS = 60 * 60
 APPROVE_POLL_SECONDS = 2.0
+MAX_PAIRING_FAILURES = 3
 LINK_SCHEME = "playtogedeck"
 
 
@@ -42,6 +49,8 @@ class Invite:
     created: float
     expires: float
     used: bool = False
+    mode: str = TAILSCALE
+    failures: int = 0  # wrong-PIN pairing attempts (direct invites are cancelled after a few)
 
 
 def new_pin() -> str:
@@ -50,6 +59,12 @@ def new_pin() -> str:
 
 def build_link(auth_key: str, host_ip: str, pin: str, deck_name: str) -> str:
     query = urllib.parse.urlencode({"v": "1", "host": host_ip, "pin": pin, "name": deck_name, "key": auth_key})
+    return f"{LINK_SCHEME}://join?{query}"
+
+
+def build_direct_link(host_ip: str, pin: str, deck_name: str) -> str:
+    """Version 2 link: older guest apps reject it with "update the app" instead of misreading it."""
+    query = urllib.parse.urlencode({"v": "2", "mode": DIRECT, "host": host_ip, "pin": pin, "name": deck_name})
     return f"{LINK_SCHEME}://join?{query}"
 
 
@@ -163,7 +178,9 @@ class InviteManager:
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         pairings: Optional[GuestPairings] = None,
+        direct: Optional[DirectChecker] = None,
     ) -> None:
+        self._direct = direct or DirectChecker()
         self._store = store
         self._pairings = pairings or GuestPairings(
             os.path.join(os.path.dirname(store.path), "guest-pairings.json")
@@ -195,10 +212,21 @@ class InviteManager:
         PAIRING_GRACE_SECONDS ago (a guest that joined in time may press Play a bit later)."""
         now = self._clock()
         invites = self._store.load()
-        kept = [i for i in invites if not i.used and i.expires + PAIRING_GRACE_SECONDS > now]
+        kept = [i for i in invites if not i.used and i.expires + self._grace(i) > now]
         if len(kept) != len(invites):
             self._store.save(kept)  # drop used/expired ones (and their auth keys) from disk
         return kept if pairing else [i for i in kept if i.expires > now]
+
+    @staticmethod
+    def _grace(invite: Invite) -> float:
+        # Only guest-tagged devices can pair over Tailscale; a direct invite is open to the whole internet.
+        return PAIRING_GRACE_SECONDS if invite.mode == TAILSCALE else 0
+
+    def _hosting(self) -> bool:
+        return self._host.state == RUNNING
+
+    async def _direct_status(self, fresh: bool = False) -> Dict[str, object]:
+        return await asyncio.to_thread(self._direct.check, self._host.lan_ip, self._hosting(), fresh)
 
     async def _save_oauth(self, client_id: str, client_secret: str) -> tuple:
         client = OAuthClient(client_id, client_secret)
@@ -213,10 +241,20 @@ class InviteManager:
     # ---------------------------------------------------------------- status
 
     async def status(self, lan_ip: str) -> Dict[str, object]:
-        ts = await self._tailscale.status()
+        mode = self._host.connection_mode()
+        if mode == DIRECT:
+            ts: Dict[str, object] = {}
+            direct = await self._direct_status()
+            can_invite = bool(direct["ready"])
+        else:
+            ts = await self._tailscale.status()
+            direct = None
+            can_invite = bool(ts.get("ipv4")) and ts.get("backend_state") == "Running"
         now = self._clock()
         setup_active = self._setup.active
         return {
+            "mode": mode,
+            "direct": direct,
             "configured": self.configured(),
             "setup": {
                 "active": setup_active,
@@ -228,7 +266,7 @@ class InviteManager:
                 {"id": i.id, "link": i.link, "expires_in": int(i.expires - now)} for i in self._open_invites()
             ],
             "guests": ts.get("guests", []),
-            "can_invite": bool(ts.get("ipv4")) and ts.get("backend_state") == "Running",
+            "can_invite": can_invite,
             "last_event": self.last_event,
         }
 
@@ -255,6 +293,8 @@ class InviteManager:
     # ---------------------------------------------------------------- invites
 
     async def create_invite(self) -> Dict[str, object]:
+        if self._host.connection_mode() == DIRECT:
+            return await self._create_direct_invite()
         api = self._api()
         if api is None:
             return {"ok": False, "message": "Set up Tailscale API access first."}
@@ -284,6 +324,35 @@ class InviteManager:
         log.info("Invite %s created (key %s)", invite.id, invite.key_id)
         return {"ok": True, "message": "Invite ready. Send the link to your friend."}
 
+    async def _create_direct_invite(self) -> Dict[str, object]:
+        if not self._hosting():
+            return {"ok": False, "message": "Start hosting first."}
+        direct = await self._direct_status(fresh=True)
+        if not direct["ready"]:
+            return {"ok": False, "message": str(direct["problem"])}
+        async with self._lock:
+            await self._cancel_all_locked(self._api())
+            pin = new_pin()
+            now = self._clock()
+            invite = Invite(
+                id=secrets.token_hex(4),
+                key_id="",
+                link=build_direct_link(str(direct["public_ip"]), pin, self._deck_name),
+                pin=pin,
+                created=now,
+                expires=now + INVITE_TTL_SECONDS,
+                mode=DIRECT,
+            )
+            self._store.save([invite])
+        self.last_event = ""
+        log.info("Direct invite %s created", invite.id)
+        return {"ok": True, "message": "Invite ready. Send the link to your friend."}
+
+    async def cancel_all(self) -> None:
+        """Drop every open invite (used when the connection mode changes)."""
+        async with self._lock:
+            await self._cancel_all_locked(self._api())
+
     async def cancel_invite(self, invite_id: str) -> Dict[str, object]:
         api = self._api()
         async with self._lock:
@@ -291,7 +360,7 @@ class InviteManager:
             target = next((i for i in invites if i.id == invite_id), None)
             if target is None:
                 return {"ok": True, "message": "Invite already gone."}
-            if api is not None:
+            if api is not None and target.key_id:
                 try:
                     await asyncio.to_thread(api.delete_key, target.key_id)
                 except TailscaleApiError as exc:
@@ -299,9 +368,9 @@ class InviteManager:
             self._store.save([i for i in invites if i.id != invite_id])
         return {"ok": True, "message": "Invite cancelled. The link no longer works."}
 
-    async def _cancel_all_locked(self, api: TailscaleApi) -> None:
+    async def _cancel_all_locked(self, api: Optional[TailscaleApi]) -> None:
         for invite in self._store.load():
-            if not invite.used:
+            if not invite.used and invite.key_id and api is not None:
                 try:
                     await asyncio.to_thread(api.delete_key, invite.key_id)
                 except TailscaleApiError:
@@ -367,6 +436,8 @@ class InviteManager:
         pending, _problem = await asyncio.to_thread(sunshine.pending_pairings)
         if not pending:
             return False
+        if invites[0].mode == DIRECT:
+            return await self._approve_direct(sunshine, pending, invites[0])
         ts = await self._tailscale.status()
         guest_names = {ip: pairing_name(g) for g in ts.get("guests", []) for ip in g.get("ips", [])}
         invite = invites[0]
@@ -397,5 +468,45 @@ class InviteManager:
                     self._store.save([i for i in self._store.load() if i.id != invite.id])
                 self.last_event = "Your friend is paired and can start playing."
                 return True
+            self.last_event = f"A guest tried to pair but it failed: {message}"
+        return False
+
+    async def _approve_direct(self, sunshine, pending: list, invite: Invite) -> bool:
+        """Answer a pairing request from the internet with the direct invite's PIN; give up after a few failures."""
+        for request in pending:
+            if not isinstance(request, dict) or not request.get("id"):
+                continue
+            address = normalize_ip(str(request.get("address", "")))
+            if not is_public_ipv4(address):
+                # A LAN or tailnet device being paired by hand: not this invite's guest.
+                if request["id"] not in self._skipped:
+                    self._skipped.add(request["id"])
+                    log.info("Pairing request from %s is not from the internet: left for manual pairing", address)
+                continue
+            name = f"Guest {invite.id}"
+            before = await asyncio.to_thread(client_uuids, sunshine)
+            ok, message = await asyncio.to_thread(sunshine.answer_pairing, str(request["id"]), invite.pin, name)
+            log.info("Auto-pairing direct guest %s: %s", address, message)
+            async with self._lock:
+                invites = self._store.load()
+                current = next((i for i in invites if i.id == invite.id), None)
+                if ok:
+                    clients, _problem = await asyncio.to_thread(sunshine.list_clients)
+                    self._pairings.add(
+                        c["uuid"] for c in clients or [] if c["uuid"] not in before and c.get("name") == name
+                    )
+                    self._store.save([i for i in invites if i.id != invite.id])
+                    self.last_event = "Your friend is paired and can start playing."
+                    return True
+                if current is not None:
+                    current.failures += 1
+                    if current.failures >= MAX_PAIRING_FAILURES:
+                        self._store.save([i for i in invites if i.id != invite.id])
+                        self.last_event = (
+                            f"Invite cancelled after {MAX_PAIRING_FAILURES} failed pairing attempts. Create a new one."
+                        )
+                        log.warning("Direct invite %s cancelled after %d failed pairings", invite.id, current.failures)
+                        return False
+                    self._store.save(invites)
             self.last_event = f"A guest tried to pair but it failed: {message}"
         return False

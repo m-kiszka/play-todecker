@@ -35,6 +35,11 @@ RESTART_DELAY_SECONDS = 2.0
 # Choices offered in the Quick Access Menu; 0 = no cap (Moonlight's own setting decides).
 BITRATE_CHOICES_MBPS = (0, 5, 10, 15, 20, 30)
 
+# How guests reach the host: through Tailscale (default) or straight to the public IP (Sunshine UPnP).
+TAILSCALE = "tailscale"
+DIRECT = "direct"
+CONNECTION_MODES = (TAILSCALE, DIRECT)
+
 log = logging.getLogger("playtogedeck")
 
 
@@ -140,7 +145,12 @@ class HostController:
             "guests_connected": self._guests.poll() if self.state == RUNNING else 0,
             "max_bitrate_mbps": self.max_bitrate_mbps(),
             "bitrate_choices_mbps": list(BITRATE_CHOICES_MBPS),
+            "connection_mode": self.connection_mode(),
         }
+
+    @property
+    def lan_ip(self) -> str:
+        return self._lan_ip or self._get_lan_ip()
 
     def _load_settings(self) -> Dict[str, object]:
         try:
@@ -162,9 +172,24 @@ class HostController:
             mbps = -1
         if mbps not in BITRATE_CHOICES_MBPS:
             return {"ok": False, "message": "Unsupported bitrate."}
+        return await self._change_setting("max_bitrate_mbps", mbps)
+
+    def connection_mode(self) -> str:
+        value = self._load_settings().get("connection_mode", TAILSCALE)
+        return value if value in CONNECTION_MODES else TAILSCALE
+
+    async def set_connection_mode(self, mode: str) -> Dict[str, object]:
+        """Tailscale or direct; applied right away when Sunshine runs (UPnP on/off restarts it)."""
+        if mode not in CONNECTION_MODES:
+            return {"ok": False, "message": "Unsupported connection mode."}
+        if mode == self.connection_mode():
+            return {"ok": True, "message": "Nothing changed."}
+        return await self._change_setting("connection_mode", mode)
+
+    async def _change_setting(self, key: str, value) -> Dict[str, object]:
         async with self._lock:
             data = self._load_settings()
-            data["max_bitrate_mbps"] = mbps
+            data[key] = value
             os.makedirs(os.path.dirname(self._paths.settings_file), exist_ok=True)
             with open(self._paths.settings_file, "w", encoding="utf-8") as fh:
                 json.dump(data, fh)
@@ -351,7 +376,10 @@ class HostController:
         except OSError:
             existing = ""
         managed = sunshine_config.managed_settings(
-            self._paths.apps_file, sunshine_config.web_ui_origins(self._lan_ip), self.max_bitrate_mbps()
+            self._paths.apps_file,
+            sunshine_config.web_ui_origins(self._lan_ip),
+            self.max_bitrate_mbps(),
+            upnp=self.connection_mode() == DIRECT,
         )
         with open(self._paths.conf_file, "w", encoding="utf-8") as fh:
             fh.write(sunshine_config.merge(existing, managed))

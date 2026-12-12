@@ -1,5 +1,7 @@
-// Package session is the guest's connection to the host: an embedded Tailscale node (tsnet) that joins
-// the host's tailnet with an invite once, remembers it, and forwards Moonlight's ports to 127.0.0.1.
+// Package session is the guest's connection to the host. In Tailscale mode it is an embedded Tailscale
+// node (tsnet) that joins the host's tailnet with an invite once, remembers it, and forwards Moonlight's
+// ports to 127.0.0.1. In direct mode Moonlight talks to the host's public IP and the session only
+// remembers the host and checks that it answers.
 package session
 
 import (
@@ -7,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -26,8 +29,22 @@ const ListenIP = "127.0.0.1"
 // ErrNeedsInvite means the saved node is gone (host removed it) or the invite key was already spent.
 var ErrNeedsInvite = errors.New("The host removed this PC or the invite was already used: ask your friend for a new invite")
 
+// ErrUnreachable means a direct-mode host did not answer (not hosting, or its public IP changed).
+var ErrUnreachable = errors.New("Could not reach your friend's Steam Deck. Make sure they are hosting; if it keeps failing, their internet address may have changed: ask for a new invite")
+
+// probe checks that Sunshine answers at addr (host:port); replaced in tests.
+var probe = func(ctx context.Context, addr string) error {
+	var d net.Dialer
+	c, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return err
+	}
+	return c.Close()
+}
+
 // Host is what we remember after the first successful join.
 type Host struct {
+	Mode   string `json:"mode,omitempty"` // invite.ModeDirect, or empty / invite.ModeTailscale
 	IP     string `json:"host"`
 	Name   string `json:"name"`
 	Paired bool   `json:"paired"`
@@ -45,6 +62,20 @@ type Session struct {
 	done   chan error
 	host   Host
 	logF   *os.File // tailscale.log of the current node
+	direct bool     // a direct-mode host answered
+}
+
+// Direct reports whether h is reached over its public IP instead of Tailscale.
+func (h Host) Direct() bool { return h.Mode == invite.ModeDirect }
+
+// MoonlightHost is the address Moonlight pairs and streams with.
+func (s *Session) MoonlightHost() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.host.Direct() {
+		return s.host.IP
+	}
+	return ListenIP
 }
 
 func DefaultDir() (string, error) {
@@ -104,7 +135,7 @@ func (s *Session) Start(ctx context.Context, inv *invite.Invite) (Host, error) {
 	if inv != nil {
 		// A new invite replaces whatever we had (e.g. after the host removed this PC).
 		os.RemoveAll(filepath.Join(s.Dir, "tsnet"))
-		host = Host{IP: inv.Host, Name: inv.Name, PIN: inv.PIN}
+		host = Host{Mode: inv.Mode, IP: inv.Host, Name: inv.Name, PIN: inv.PIN}
 		authKey = inv.AuthKey
 	} else {
 		saved, ok := s.Saved()
@@ -115,6 +146,9 @@ func (s *Session) Start(ctx context.Context, inv *invite.Invite) (Host, error) {
 	}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return Host{}, err
+	}
+	if host.Direct() {
+		return s.startDirect(ctx, host, inv != nil)
 	}
 
 	backendLog := s.backendLog()
@@ -158,6 +192,29 @@ func (s *Session) Start(ctx context.Context, inv *invite.Invite) (Host, error) {
 	return host, nil
 }
 
+// startDirect remembers a direct-mode host and checks that its Sunshine answers on the public IP.
+// The host is saved even when it does not answer yet, so Try again works without the invite.
+func (s *Session) startDirect(ctx context.Context, host Host, fromInvite bool) (Host, error) {
+	if fromInvite {
+		if err := s.save(host); err != nil {
+			s.logf("could not remember the host: %v", err)
+		}
+	}
+	s.mu.Lock()
+	s.host = host
+	s.mu.Unlock()
+	pctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	if err := probe(pctx, net.JoinHostPort(host.IP, "47989")); err != nil {
+		s.logf("direct host %s does not answer: %v", host.IP, err)
+		return host, ErrUnreachable
+	}
+	s.mu.Lock()
+	s.direct = true
+	s.mu.Unlock()
+	return host, nil
+}
+
 // backendLog writes Tailscale's own diagnostics to tailscale.log (replaced on every start).
 func (s *Session) backendLog() func(string, ...any) {
 	f, err := os.Create(filepath.Join(s.Dir, "tailscale.log"))
@@ -179,7 +236,7 @@ func (s *Session) backendLog() func(string, ...any) {
 func (s *Session) Close() {
 	s.mu.Lock()
 	srv, cancel, done := s.srv, s.cancel, s.done
-	s.srv, s.cancel, s.done = nil, nil, nil
+	s.srv, s.cancel, s.done, s.direct = nil, nil, nil, false
 	s.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -202,8 +259,14 @@ func (s *Session) Close() {
 // Path describes how traffic reaches the host: "direct", "peer-relay", "relay", "connecting" or "".
 func (s *Session) Path(ctx context.Context) (kind, detail string) {
 	s.mu.Lock()
-	srv, host := s.srv, s.host
+	srv, host, direct := s.srv, s.host, s.direct
 	s.mu.Unlock()
+	if host.Direct() {
+		if direct {
+			return "public-ip", host.IP
+		}
+		return "", ""
+	}
 	if srv == nil {
 		return "", ""
 	}
