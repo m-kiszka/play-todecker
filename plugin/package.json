@@ -1,6 +1,6 @@
 {
   "name": "play-togedeck",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Stream games from your Steam Deck to a friend's Windows PC.",
   "type": "module",
   "scripts": {
