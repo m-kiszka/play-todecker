@@ -6,6 +6,11 @@ Stream a (non-Steam) game from a Steam Deck in Game Mode to one friend on Window
 so both play at once: the host on the Deck's own controls, the guest on their own gamepad.
 Minimal installs: the host installs Decky Loader + this plugin; the guest installs one app.
 
+Long-term goal (2026-12-12): host and guest apps for Windows and Linux in general, not only the Deck.
+Any of them can host (Deck plugin or a desktop host app) and any can join (desktop guest app).
+New host-side work (direct mode first) should keep that in mind: invite format, pairing rules and the
+connection modes must not depend on Decky, so a desktop host app can share them.
+
 ## Background (stage 0 findings, validated on a real Deck)
 
 - Sunshine + Moonlight + Tailscale meets the goal: no perceptible input latency for the guest,
