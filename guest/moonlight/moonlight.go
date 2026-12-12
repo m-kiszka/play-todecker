@@ -13,11 +13,12 @@ import (
 // App is the Sunshine application the plugin configures (apps.json).
 const App = "Desktop"
 
-// DataDir holds Moonlight's settings, including its pairing (%AppData%\PlayTogedeck\moonlight).
+// DataDir holds Moonlight's settings, including its pairing (%AppData%\PlayTogedeck\moonlight on Windows,
+// ~/.config/PlayTogedeck/moonlight on Linux).
 //
 // Moonlight switches to portable mode when portable.dat is in its *working directory* (not next to the
-// exe) and then keeps Moonlight.ini there; otherwise it uses the registry, shared with an installed
-// Moonlight. Running it from DataDir with a portable.dat keeps our settings separate and lets them
+// exe) and then keeps Moonlight.ini there, on every system; otherwise it uses the registry (or ~/.config),
+// shared with an installed Moonlight. Running it from DataDir with a portable.dat keeps our settings separate and lets them
 // survive replacing the app folder on update.
 var DataDir = defaultDataDir()
 
@@ -54,23 +55,27 @@ func command(ctx context.Context, exe string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// Locate prefers the portable Moonlight shipped next to our executable (moonlight\Moonlight.exe),
-// then a normal installation.
+// Locate returns the first Moonlight from candidates (see locate_*.go) that exists: the copy shipped next
+// to our executable first, then an installed one.
 func Locate() (string, error) {
-	var candidates []string
-	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "moonlight", "Moonlight.exe"))
-	}
-	candidates = append(candidates,
-		filepath.Join(os.Getenv("ProgramFiles"), "Moonlight Game Streaming", "Moonlight.exe"),
-		filepath.Join(os.Getenv("LocalAppData"), "Programs", "Moonlight Game Streaming", "Moonlight.exe"),
-	)
-	for _, p := range candidates {
-		if _, err := os.Stat(p); err == nil {
+	for _, p := range candidates() {
+		if p == "" {
+			continue
+		}
+		if info, err := os.Stat(p); err == nil && !info.IsDir() {
 			return p, nil
 		}
 	}
 	return "", errors.New("Moonlight was not found next to the app")
+}
+
+// besideApp is path (slash-separated) under the folder our executable is in, or "" if that is unknown.
+func besideApp(path string) string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(exe), filepath.FromSlash(path))
 }
 
 // Paired reports whether Moonlight is paired with host: `Moonlight.exe list <host>` exits 0 only when

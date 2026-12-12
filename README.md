@@ -3,7 +3,7 @@
 <img src="guest/cmd/playtogedeck/frontend/icon.png" alt="" width="96" align="right">
 
 Parsec alternative for Steam Deck, since hosting from Linux is not available there.
-Stream a game from your Steam Deck to a friend's Windows PC over the internet, so you can play
+Stream a game from your Steam Deck to a friend's Windows or Linux PC over the internet, so you can play
 together.
 Works for non-Steam games and emulators too.
 
@@ -11,7 +11,7 @@ It has two parts:
 
 - a [Decky Loader](https://decky.xyz) plugin for the Deck. It runs [Sunshine](https://github.com/LizardByte/Sunshine)
   for streaming and [Tailscale](https://tailscale.com) for the connection.
-- a Windows app for your friend, with [Moonlight](https://moonlight-stream.org) included. Your friend
+- an app for your friend (Windows or Linux), with [Moonlight](https://moonlight-stream.org) included. Your friend
   doesn't need a Tailscale account. You send them an invite link and they paste it into the app.
 
 This project heavily utilized AI assistance: much of the code and documentation was written with an
@@ -56,7 +56,7 @@ Worth knowing:
 
 ## Joining as the guest (Windows)
 
-1. Download `PlayTogedeck-Guest-<version>.zip` from [Releases](../../releases), unzip it anywhere and
+1. Download `PlayTogedeck-Guest-<version>-windows-x64.zip` from [Releases](../../releases), unzip it anywhere and
    run `PlayTogedeck.exe`. Windows may show a SmartScreen warning because the app isn't signed:
    click **More info**, then **Run anyway**.
 2. Paste the invite link and press **Join**. Once the app has run, clicking a link opens it too.
@@ -70,6 +70,16 @@ app folder with a newer version without pairing again.
 
 Runs on Windows 10 and 11. It needs the WebView2 runtime, which Windows 11 and an up-to-date
 Windows 10 already have.
+
+## Joining as the guest (Linux)
+
+Download `PlayTogedeck-Guest-<version>-linux-x64.tar.gz` from [Releases](../../releases), unpack it
+anywhere and run `./playtogedeck` in the `PlayTogedeck-Guest` folder. The first start adds the app to
+your menu and makes invite links open it. From there it works like on Windows. Settings live in
+`~/.config/PlayTogedeck`.
+
+It needs an x86-64 desktop with GTK 3 and WebKitGTK 4.1 (`sudo apt install libwebkit2gtk-4.1-0` on
+Ubuntu and Debian, `webkit2gtk4.1` on Fedora, `webkit2gtk-4.1` on Arch).
 
 ## Building
 

@@ -13,6 +13,7 @@ import (
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	"github.com/wailsapp/wails/v2/pkg/options/linux"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
 
 	"github.com/m-kiszka/play-togedeck/guest/session"
@@ -20,6 +21,11 @@ import (
 
 //go:embed frontend
 var assets embed.FS
+
+// appIcon is the window icon on Linux and the menu icon there (Windows takes it from the resources).
+//
+//go:embed winres/icon.png
+var appIcon []byte
 
 func main() {
 	dir, err := session.DefaultDir()
@@ -61,6 +67,10 @@ func main() {
 		Bind: []interface{}{app},
 		Windows: &windows.Options{
 			Theme: windows.Dark,
+		},
+		Linux: &linux.Options{
+			Icon:        appIcon,
+			ProgramName: "playtogedeck", // window class, matches StartupWMClass in the .desktop file
 		},
 	})
 	if err != nil {

@@ -113,9 +113,12 @@ connection modes must not depend on Decky, so a desktop host app can share them.
      sessions. Verified 2026-12-12 on the Deck + laptop on a phone hotspot: direct invite, join, auto-pairing
      without PIN, stream; ports closed again after Stop hosting. The home router has no hairpin NAT: the public
      IP is not reachable from inside the home network (test from another network).
-7. **Linux guest.** Planned 2026-12-08, variant to be chosen:
-   - A desktop app: the Wails app built for Linux (CI on Ubuntu, needs libwebkit2gtk-4.1), pinned Moonlight
-     AppImage extracted on first run, Moonlight settings isolated with XDG_CONFIG_HOME, `playtogedeck://` via a
-     .desktop file + xdg-mime, tar.gz package.
-   - B guest mode in the plugin for a friend with a Deck: link pasted through a LAN page, ptd-tunnel (tsnet) run
+7. **Linux guest.** Planned 2026-12-08; variant A chosen 2026-12-12 and built (to verify on a Linux PC):
+   - A desktop app: the Wails app built for Linux on Ubuntu 22.04 in CI (WebKitGTK 4.1, `webkit2_41` tag, glibc
+     2.35+), the pinned Moonlight AppImage unpacked at build time (no FUSE needed), started through its AppRun
+     (which execs Moonlight, so SIGTERM ends the stream cleanly). Moonlight settings stay separate through
+     portable.dat in ~/.config/PlayTogedeck/moonlight (Moonlight honours it on Linux too). First start writes
+     ~/.local/share/applications/playtogedeck.desktop and registers `playtogedeck://` with xdg-mime.
+     Package: PlayTogedeck-Guest-<version>-linux-x64.tar.gz; the Windows zip is now ...-windows-x64.zip.
+   - B (not now) guest mode in the plugin for a friend with a Deck: link pasted through a LAN page, ptd-tunnel (tsnet) run
      by the plugin, Moonlight Flatpak launched as a Steam shortcut in Game Mode. Much more work than A.
