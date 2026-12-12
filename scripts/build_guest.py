@@ -110,6 +110,7 @@ def extract_appimage(appimage: str, dest: str) -> None:
         root = os.path.join(tmp, "squashfs-root")
         if not os.path.isfile(os.path.join(root, "AppRun")):
             sys.exit("AppRun not found in the Moonlight AppImage")
+        os.chmod(root, 0o755)  # squashfs-root comes out as 0700
         shutil.move(root, dest)
 
 
