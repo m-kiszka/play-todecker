@@ -110,7 +110,9 @@ connection modes must not depend on Decky, so a desktop host app can share them.
    - D4 README (which mode when) and a test over the internet.
    - D2-D4 code done 2026-12-12 (default stays Tailscale, chosen by the user): Connection dropdown, `upnp.py` +
      `direct.py` (router WAN IP, CGNAT check, Sunshine mappings to the Deck), v2 links, guest app direct
-     sessions. Waiting for the Deck + hotspot test.
+     sessions. Verified 2026-12-12 on the Deck + laptop on a phone hotspot: direct invite, join, auto-pairing
+     without PIN, stream; ports closed again after Stop hosting. The home router has no hairpin NAT: the public
+     IP is not reachable from inside the home network (test from another network).
 7. **Linux guest.** Planned 2026-12-08, variant to be chosen:
    - A desktop app: the Wails app built for Linux (CI on Ubuntu, needs libwebkit2gtk-4.1), pinned Moonlight
      AppImage extracted on first run, Moonlight settings isolated with XDG_CONFIG_HOME, `playtogedeck://` via a
