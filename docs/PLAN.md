@@ -98,6 +98,10 @@ connection modes must not depend on Decky, so a desktop host app can share them.
    IP (CGNAT) or UPnP.
    - D1 manual test, no code: `upnp = on`, plain Moonlight over a phone hotspot to the public IP; check latency,
      which ports Sunshine maps (47990 must not be mapped) and that the mappings go away on Stop hosting.
+     DONE 2026-12-12: laptop on a phone hotspot -> public IP, 1080p60 H.264, network latency 31 ms (variance 7),
+     host processing 5.8 ms, 0 % network drops, 0.83 % jitter drops. Sunshine maps TCP 47984/47989/48010 and
+     UDP 47998/47999/48000 only (no 47990: the web UI stayed unreachable from outside) and removes them all on
+     Stop hosting. Manual pairing via Enter PIN worked over the public IP.
    - D2 plugin: Connection setting (Tailscale / Direct); `upnp = on`; WAN IP from the router via UPnP vs public
      IP to detect CGNAT; invite `v=2&mode=direct`; anyone on the internet can start a pairing, so auto-approval
      stops after 3 failed attempts per invite and only within the 15 minutes of the link (no grace hour).
